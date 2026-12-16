@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cadence v2 preview — GhostBuster.aiversion2</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Wix+Madefor+Display:wght@600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #faf9f6;
+        --surface: #ffffff;
+        --text: #161b2e;
+        --muted: #4b5268;
+        --primary: #3d35b5;
+        --lavender: #f2efff;
+        --border: #e2dfd7;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Instrument Sans", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 24px 64px;
+      }
+      h1 {
+        font-family: "Wix Madefor Display", sans-serif;
+        font-size: 1.75rem;
+        letter-spacing: -0.02em;
+        margin: 0 0 8px;
+      }
+      .eyebrow {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        margin-bottom: 12px;
+      }
+      p {
+        color: var(--muted);
+        margin: 0 0 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 22px;
+        margin: 24px 0;
+      }
+      .card h2 {
+        font-size: 1rem;
+        margin: 0 0 12px;
+      }
+      ul {
+        margin: 0;
+        padding-left: 1.2rem;
+        color: var(--muted);
+      }
+      li {
+        margin-bottom: 8px;
+      }
+      a {
+        color: var(--primary);
+      }
+      code {
+        font-size: 0.9em;
+        background: var(--lavender);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-weight: 500;
+        font-size: 0.9rem;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+      }
+      .btn--primary {
+        background: var(--primary);
+        color: #fff;
+        border-color: var(--primary);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="eyebrow">Branch preview</p>
+      <h1>Cadence · version 2</h1>
+      <p>
+        You are viewing the <code>GhostBuster.aiversion2</code> branch. Production still runs from
+        <code>main</code>; this site is for static previews and docs until the React app on this branch is deployed separately.
+      </p>
+
+      <div class="card">
+        <h2>Links</h2>
+        <ul>
+          <li>
+            <a href="https://github.com/ghostbusterai/ghostbuster.ai/tree/GhostBuster.aiversion2">Branch on GitHub</a>
+          </li>
+          <li>
+            <a href="https://ghostbuster-ai-js5l.onrender.com/">Live app (main)</a>
+          </li>
+          <li>
+            <a href="home-dashboard.html">Cadence home dashboard (HTML reference)</a> — paste / export from Figma lives here
+          </li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Run the full stack locally on this branch</h2>
+        <ul>
+          <li><code>git checkout GhostBuster.aiversion2</code></li>
+          <li><code>cd ghostbuster-server &amp;&amp; npm install &amp;&amp; npm start</code></li>
+          <li><code>cd GhostBuster &amp;&amp; npm install &amp;&amp; npm run dev</code></li>
+        </ul>
+      </div>
+
+      <div class="actions">
+        <a class="btn btn--primary" href="home-dashboard.html">Open home screen reference</a>
+        <a
+          class="btn"
+          href="https://github.com/ghostbusterai/ghostbuster.ai/compare/main...GhostBuster.aiversion2"
+          >Compare to main</a
+        >
+      </div>
+    </div>
+  </body>
+</html>
