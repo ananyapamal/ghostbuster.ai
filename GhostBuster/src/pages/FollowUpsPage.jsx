@@ -1,3 +1,4 @@
+import DatePicker from "./DatePicker"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import { readPreferences } from "../preferences"
@@ -301,13 +302,7 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
             />
           </Field>
           <Field label="Due date" htmlFor="fu-due">
-            <input
-              id="fu-due"
-              type="date"
-              className={INPUT_CLASS}
-              value={form.dueDate}
-              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-            />
+            <DatePicker id="fu-due" value={form.dueDate} onChange={(v) => setForm((f) => ({ ...f, dueDate: v }))} />
           </Field>
           <div className="md:col-span-3 flex justify-end gap-2">
             <Button variant="tertiary" onClick={() => setShowForm(false)}>
@@ -460,13 +455,7 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                           </p>
                           {editingId === r.id ? (
                             <div className="flex flex-wrap items-center gap-2">
-                              <input
-                                type="date"
-                                aria-label="New due date"
-                                className={cx(INPUT_CLASS, "!w-auto !py-1.5")}
-                                value={editDate}
-                                onChange={(e) => setEditDate(e.target.value)}
-                              />
+                              <DatePicker compact ariaLabel="New due date" value={editDate} onChange={setEditDate} />
                               <select
                                 aria-label="Priority"
                                 className={cx(SELECT_CLASS, "!w-auto !py-1.5")}
