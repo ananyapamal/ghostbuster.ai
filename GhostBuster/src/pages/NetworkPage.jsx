@@ -1,3 +1,4 @@
+import { TouchpointSparkline } from "./ContactTracker"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import WebPeopleFinder from "./WebPeopleFinder"
@@ -109,6 +110,7 @@ function TagChips({ tags, max = 3 }) {
 
 export default function NetworkPage({ setPage, openContact, searchQuery, onDataChanged }) {
   const [contacts, setContacts] = useState(null)
+  const [logs, setLogs] = useState([]) // outreach logs, for each contact's touchpoint sparkline
   const [error, setError] = useState("")
   const [search, setSearch] = useState(searchQuery || "")
   const [company, setCompany] = useState("all")
@@ -125,8 +127,12 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
 
   async function load() {
     try {
-      const { contacts: list } = await api.getContacts()
+      const [{ contacts: list }, logRes] = await Promise.all([
+        api.getContacts(),
+        api.getOutreachLogs().catch(() => ({ logs: [] })),
+      ])
       setContacts(list || [])
+      setLogs(logRes?.logs || [])
       setError("")
     } catch (e) {
       setError(e.message || "Could not load contacts.")
@@ -387,7 +393,10 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
                       <TagChips tags={c.tags} />
                     </div>
                     <footer className="pt-2.5 border-t border-light-outline-variant flex items-center justify-between gap-2">
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{lastLabel(c)}</span>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{lastLabel(c)}</span>
+                        <TouchpointSparkline contact={c} logs={logs} />
+                      </span>
                       <OpenProfile compact onClick={() => openContact(c.id)} />
                     </footer>
                   </article>
@@ -420,7 +429,10 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
                 <TagChips tags={c.tags} />
               </div>
               <footer className="pt-3 border-t border-light-outline-variant flex items-center justify-between gap-2">
-                <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{lastLabel(c)}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{lastLabel(c)}</span>
+                  <TouchpointSparkline contact={c} logs={logs} />
+                </span>
                 <OpenProfile onClick={() => openContact(c.id)} />
               </footer>
             </article>
@@ -432,7 +444,7 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-light-outline-variant bg-light-surface-container-low/60">
-                  {["Contact", "Company", "Status", "Notes", "Last contacted"].map((h) => (
+                  {["Contact", "Company", "Status", "Notes", "Last contacted", "12-week rhythm"].map((h) => (
                     <th key={h} scope="col" className="py-3 px-4 text-light-on-surface-variant">
                       <span className="text-label-md font-label">{h}</span>
                     </th>
@@ -471,6 +483,9 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
                       <span className="font-mono text-mono-sm text-light-on-surface-variant">
                         {c.lastContacted ? formatDate(c.lastContacted) : "Not yet"}
                       </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <TouchpointSparkline contact={c} logs={logs} />
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <OpenProfile onClick={() => openContact(c.id)} />

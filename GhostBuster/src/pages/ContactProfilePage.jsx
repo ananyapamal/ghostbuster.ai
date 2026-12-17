@@ -1,3 +1,4 @@
+import { TouchpointTracker } from "./ContactTracker"
 import AudioRecorder from "./AudioRecorder"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
@@ -510,6 +511,16 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
               </div>
             </div>
           </section>
+
+          <TouchpointTracker
+            contact={contact}
+            logs={logs || []}
+            onLog={() => {
+              const el = document.querySelector('textarea[aria-label="Note"]')
+              el?.scrollIntoView({ behavior: "smooth", block: "center" })
+              el?.focus({ preventScroll: true })
+            }}
+          />
 
           <section aria-labelledby="prof-bg-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-3">
             <header className="flex items-center justify-between gap-2">
