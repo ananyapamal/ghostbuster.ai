@@ -376,7 +376,7 @@ export default function AssistantPage({ setPage, openContact, openCompose, user,
             )}
           </section>
 
-          <SuggestedIntroductionsCard openCompose={openCompose} onDataChanged={onDataChanged} />
+          <SuggestedIntroductionsCard setPage={setPage} openCompose={openCompose} onDataChanged={onDataChanged} />
 
           <section
             aria-labelledby="draft-heading"

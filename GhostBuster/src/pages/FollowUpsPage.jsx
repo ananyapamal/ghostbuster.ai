@@ -63,9 +63,28 @@ const FILTERS = [
 const ROW_ICON_BTN =
   "p-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change"
 
+const emptyQuick = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 3)
+  return { contactName: "", reason: "", dueDate: formatDayIso(d), priority: "" }
+}
+
+function waitingSince(r) {
+  const raw = r.createdAt || r.dueDate
+  const d = raw ? parseDueDay(String(raw).slice(0, 10)) : null
+  if (!d) return ""
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.max(0, Math.round((today - d) / 86400000))
+  return `Sent ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} \u00b7 ${days}d waiting`
+}
+
 const emptyForm = () => ({ contactName: "", reason: "", dueDate: formatDayIso(new Date()) })
 
-export default function FollowUpsPage({ openContact, onDataChanged }) {
+export default function FollowUpsPage({ openContact, onDataChanged, openCompose }) {
+  const [quick, setQuick] = useState(emptyQuick)
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [quickMsg, setQuickMsg] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -162,6 +181,28 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
     })
     return sortRemindersForDisplay(list)
   }, [reminders, filter])
+
+  const waitingList = useMemo(() => reminders.filter((r) => !r.done && isWaiting(r)), [reminders])
+
+  async function quickAdd(e) {
+    e.preventDefault()
+    setQuickMsg(null)
+    const reason = quick.reason.trim()
+    if (!quick.contactName || !reason || !quick.dueDate) {
+      setError("Pick a contact, add a reminder, and choose a due date.")
+      return
+    }
+    setQuickBusy(true)
+    const name = quick.contactName
+    const ok = await run("quick", () =>
+      api.createReminder({ contactName: name, reason, customReason: reason, dueDate: quick.dueDate, priority: quick.priority, done: false })
+    )
+    setQuickBusy(false)
+    if (ok) {
+      setQuick(emptyQuick())
+      setQuickMsg(`Follow-up scheduled for ${name}.`)
+    }
+  }
 
   const suggestions = useMemo(
     () =>
@@ -473,6 +514,20 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                               <Button size="sm" variant="tertiary" onClick={() => setEditingId(null)}>
                                 Cancel
                               </Button>
+                              {!isWaiting(r) && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    if (await run(r.id, () => api.patchReminder(r.id, { waitingOn: true }), "Marked as waiting for a reply."))
+                                      setEditingId(null)
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-light-on-surface-variant hover:bg-lavender-soft hover:text-light-primary transition-colors duration-state-change disabled:opacity-50"
+                                >
+                                  <Icon name="hourglass_top" size={16} />
+                                  <span className="text-label-sm font-label">Mark as waiting</span>
+                                </button>
+                              )}
                             </div>
                           ) : (
                             <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
@@ -526,6 +581,63 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                 })}
               </div>
             )}
+          </section>
+
+          <section aria-labelledby="waiting-heading" className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="waiting-heading" className="font-headline text-headline-sm text-light-on-surface">
+                Waiting for responses
+              </h2>
+              <span className="text-label-sm font-label text-light-on-surface-variant">Messages sent awaiting reply</span>
+            </div>
+            <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm divide-y divide-light-outline-variant">
+              {waitingList.length === 0 ? (
+                <p className="p-4 text-body-sm font-body text-light-on-surface-variant text-pretty">
+                  Nothing pending. When GhostBuster scans Gmail it adds a follow-up here for threads where you wrote last, and you can mark any reminder in the queue as waiting from its edit controls.
+                </p>
+              ) : (
+                waitingList.map((r) => {
+                  const c = byName.get(String(r.contactName || "").trim().toLowerCase())
+                  const since = waitingSince(r)
+                  return (
+                    <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <Avatar name={r.contactName || "Contact"} size={40} />
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="text-title-sm font-title text-light-on-surface">{r.contactName}</span>
+                            {c?.company && <span className="text-body-sm font-body text-light-on-surface-variant">{c.company}</span>}
+                            {since && <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{since}</span>}
+                          </div>
+                          <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                            {noDash(r.customReason || r.reason)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        {c && openCompose && (
+                          <button
+                            type="button"
+                            onClick={() => openCompose({ contactId: c.id })}
+                            className="px-3 py-1.5 rounded text-light-primary hover:bg-lavender-soft transition-colors duration-state-change"
+                          >
+                            <span className="text-label-md font-label">Nudge</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => run(r.id, () => api.patchReminder(r.id, { done: true, waitingOn: false }), "Marked as replied.")}
+                          className="px-3 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-lavender-soft transition-colors duration-state-change disabled:opacity-50"
+                        >
+                          <span className="text-label-md font-label">Got a reply</span>
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
           </section>
         </div>
 
@@ -587,6 +699,81 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
             onToggle={togglePromise}
             openContact={openContact}
           />
+          <section
+            aria-labelledby="add-reminder-heading"
+            className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="add-reminder-heading" className="text-title-md font-title text-light-on-surface">
+                Quick add reminder
+              </h2>
+              <Icon name="add_alert" size={19} className="text-light-primary" />
+            </div>
+            <form onSubmit={quickAdd} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Contact</span>
+                <select
+                  className={SELECT_CLASS}
+                  value={quick.contactName}
+                  onChange={(e) => setQuick((q) => ({ ...q, contactName: e.target.value }))}
+                >
+                  <option value="">Choose a contact</option>
+                  {contacts
+                    .filter((c) => c?.name)
+                    .map((c) => (
+                      <option key={c.id} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Reminder</span>
+                <input
+                  type="text"
+                  className={INPUT_CLASS}
+                  placeholder="e.g., Send the article we discussed"
+                  value={quick.reason}
+                  onChange={(e) => setQuick((q) => ({ ...q, reason: e.target.value }))}
+                />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Due</span>
+                <DatePicker
+                  compact
+                  ariaLabel="Due date"
+                  value={quick.dueDate}
+                  min={formatDayIso(new Date())}
+                  onChange={(v) => setQuick((q) => ({ ...q, dueDate: v }))}
+                />
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Priority</span>
+                <select
+                  className={SELECT_CLASS}
+                  value={quick.priority}
+                  onChange={(e) => setQuick((q) => ({ ...q, priority: e.target.value }))}
+                >
+                  <option value="">None</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </label>
+              <button
+                type="submit"
+                disabled={quickBusy}
+                className="mt-1 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label hover:bg-light-on-primary-container transition-colors duration-state-change disabled:opacity-60"
+              >
+                <span className="text-label-lg font-label">{quickBusy ? "Adding..." : "Add reminder"}</span>
+              </button>
+              {quickMsg && (
+                <p role="status" className="text-body-sm font-body text-success">
+                  {quickMsg}
+                </p>
+              )}
+            </form>
+          </section>
         </div>
       </div>
     </>

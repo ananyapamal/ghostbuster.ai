@@ -1,4 +1,5 @@
 import DatePicker from "./DatePicker"
+import AudioRecorder from "./AudioRecorder"
 import React, { useState } from "react"
 import { api } from "../api"
 import GmailContacts from "../components/GmailContacts"
@@ -261,6 +262,7 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
                   <span className="text-label-md font-label text-light-on-surface">Conversation notes</span>
                   <textarea rows={4} value={touch.note} onChange={setT("note")} placeholder="What you talked about, promises made, potential intros..." className={INPUT_CLASS} />
                 </label>
+                <AudioRecorder onTranscript={(text) => setTouch((t) => ({ ...t, note: t.note ? `${t.note.trimEnd()} ${text}` : text }))} />
               </>
             )}
           </section>

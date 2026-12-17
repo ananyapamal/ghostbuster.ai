@@ -1,9 +1,9 @@
 import DatePicker from "./DatePicker"
 import { TouchpointTracker } from "./ContactTracker"
 import AudioRecorder from "./AudioRecorder"
-import React, { useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../api"
-import { cx, Icon, Button, Avatar, Badge, Field, INPUT_CLASS, EmptyNote, LavenderPanel, parseDay, daysSince, formatDate, healthOf } from "./ui"
+import { cx, CountBadge, Icon, Button, Avatar, Badge, Field, INPUT_CLASS, EmptyNote, LavenderPanel, parseDay, daysSince, formatDate, healthOf } from "./ui"
 import ContactAvatar from "./ContactAvatar"
 import { INDUSTRIES, RELATIONSHIP_TYPES } from "./AddContactPage"
 
@@ -42,6 +42,62 @@ function isoDay(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+function defaultDue() {
+  const d = new Date()
+  d.setDate(d.getDate() + 3)
+  return isoDay(d)
+}
+
+function dueInfo(r) {
+  if (r.done) return { tone: "success", label: "Completed" }
+  if (!r.dueDate) return { tone: "lavender", label: "No due date" }
+  const today = isoDay()
+  if (r.dueDate < today) {
+    const n = Math.max(1, daysSince(r.dueDate) || 1)
+    return { tone: "error", label: `${n}d overdue` }
+  }
+  if (r.dueDate === today) return { tone: "warning", label: "Due today" }
+  return { tone: "lavender", label: `Due ${formatDate(r.dueDate)}` }
+}
+
+function TaskItem({ r, busy, onToggle, onDate, onDelete }) {
+  const text = r.customReason || r.reason || "Follow up"
+  const due = dueInfo(r)
+  return (
+    <li className={cx("flex items-start gap-3 p-2.5 rounded border", r.done ? "bg-light-surface-container-low/30 border-light-outline-variant/60" : "bg-light-surface-container-low/60 border-light-outline-variant")}>
+      <input
+        type="checkbox"
+        checked={Boolean(r.done)}
+        disabled={busy}
+        onChange={onToggle}
+        aria-label={r.done ? `Reopen: ${text}` : `Mark done: ${text}`}
+        className="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary"
+      />
+      <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+        <span className={cx("text-body-sm font-body break-words", r.done ? "text-light-on-surface-variant line-through" : "text-light-on-surface")}>{text}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={due.tone}>{due.label}</Badge>
+          {r.priority && <Badge tone="neutral">{String(r.priority).charAt(0).toUpperCase() + String(r.priority).slice(1)} priority</Badge>}
+        </div>
+        {!r.done && (
+          <div className="max-w-[220px]">
+            <DatePicker compact value={r.dueDate || ""} onChange={(v) => v && v !== r.dueDate && onDate(v)} ariaLabel={`Change date for ${text}`} />
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onDelete}
+        disabled={busy}
+        aria-label={`Delete follow-up: ${text}`}
+        className="p-1 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-surface-container-low shrink-0"
+      >
+        <Icon name="delete" size={16} />
+      </button>
+    </li>
+  )
+}
+
 const EDIT_FIELDS = [
   ["name", "Full name", "text"],
   ["email", "Email", "email"],
@@ -54,7 +110,12 @@ const EDIT_FIELDS = [
 export default function ContactProfilePage({ contactId, setPage, openCompose, onDataChanged }) {
   const [contact, setContact] = useState(undefined) // undefined = loading, null = not found
   const [logs, setLogs] = useState(null)
-  const [followUp, setFollowUp] = useState(null) // { reason, dueDate } while the panel is open
+  const [followUp, setFollowUp] = useState(() => ({ reason: "", dueDate: defaultDue() }))
+  const [reminders, setReminders] = useState(null)
+  const [showCompleted, setShowCompleted] = useState(false)
+  const [taskBusy, setTaskBusy] = useState(null)
+  const followUpInputRef = useRef(null)
+  const followUpSectionRef = useRef(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [editing, setEditing] = useState(false)
@@ -66,6 +127,25 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
   const [memoryBusy, setMemoryBusy] = useState(false)
   const [memoryError, setMemoryError] = useState("")
   const [newInterest, setNewInterest] = useState("")
+
+  async function loadReminders() {
+    try {
+      const res = await api.getReminders()
+      setReminders(res?.reminders || [])
+    } catch {
+      setReminders((prev) => prev || [])
+    }
+  }
+
+  const contactTasks = useMemo(() => {
+    const name = (contact?.name || "").trim().toLowerCase()
+    const mine = (reminders || []).filter((r) => name && (r.contactName || "").trim().toLowerCase() === name)
+    const byDue = (a, b) => String(a.dueDate || "").localeCompare(String(b.dueDate || ""))
+    return {
+      open: mine.filter((r) => !r.done).sort(byDue),
+      done: mine.filter((r) => r.done).sort((a, b) => byDue(b, a)),
+    }
+  }, [reminders, contact?.name])
 
   async function load() {
     try {
@@ -89,7 +169,12 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     setNotice("")
     setMemoryError("")
     setNewInterest("")
-    if (contactId != null) load()
+    setShowCompleted(false)
+    setFollowUp({ reason: "", dueDate: defaultDue() })
+    if (contactId != null) {
+      load()
+      loadReminders()
+    }
     else setContact(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactId])
@@ -201,11 +286,39 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     }
   }
 
-  // "Create Follow-up" asks for the reason and the date (defaults: "Follow up", 3 days from today).
+  // "Create Follow-up" scrolls to the Create follow-up reminder section and focuses the reason field.
   function openFollowUp() {
-    const due = new Date()
-    due.setDate(due.getDate() + 3)
-    setFollowUp((f) => (f ? null : { reason: "", dueDate: isoDay(due) }))
+    followUpSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    setTimeout(() => followUpInputRef.current?.focus({ preventScroll: true }), 300)
+  }
+
+  async function updateTask(r, patch, msg) {
+    setError("")
+    setTaskBusy(r.id)
+    try {
+      await api.patchReminder(r.id, patch)
+      await loadReminders()
+      if (msg) setNotice(msg)
+      onDataChanged?.()
+    } catch (err) {
+      setError(err.message || "Could not update the follow-up.")
+    } finally {
+      setTaskBusy(null)
+    }
+  }
+
+  async function deleteTask(r) {
+    setError("")
+    setTaskBusy(r.id)
+    try {
+      await api.deleteReminder(r.id)
+      await loadReminders()
+      onDataChanged?.()
+    } catch (err) {
+      setError(err.message || "Could not delete the follow-up.")
+    } finally {
+      setTaskBusy(null)
+    }
   }
 
   async function createFollowUp(e) {
@@ -222,7 +335,8 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
         done: false,
       })
       setNotice(`Follow-up reminder created for ${formatDate(followUp.dueDate)}.`)
-      setFollowUp(null)
+      setFollowUp({ reason: "", dueDate: defaultDue() })
+      await loadReminders()
       onDataChanged?.()
     } catch (err) {
       setError(err.message || "Could not create the follow-up.")
@@ -368,7 +482,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
           <Button size="sm" variant="soft" icon="edit" onClick={editing ? () => setEditing(false) : startEdit}>
             {editing ? "Cancel edit" : "Edit"}
           </Button>
-          <Button size="sm" variant="secondary" icon="add_alert" iconClassName="text-light-primary" aria-expanded={Boolean(followUp)} onClick={openFollowUp}>
+          <Button size="sm" variant="secondary" icon="add_alert" iconClassName="text-light-primary" onClick={openFollowUp}>
             Create Follow-up
           </Button>
           <Button size="sm" variant="danger" icon="delete" onClick={() => setConfirmDelete(true)}>
@@ -376,37 +490,6 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
           </Button>
         </div>
       </section>
-
-      {followUp && (
-        <form
-          onSubmit={createFollowUp}
-          aria-label="Create follow-up reminder"
-          className="rounded-md bg-light-surface-container-lowest border border-lavender-border p-5 shadow-sm grid grid-cols-1 md:grid-cols-[1fr_240px_auto] gap-3 items-end"
-        >
-          <label className="flex flex-col gap-1.5">
-            <span className="text-label-md font-label text-light-on-surface">Reason</span>
-            <input
-              autoFocus
-              value={followUp.reason}
-              onChange={(e) => setFollowUp((f) => ({ ...f, reason: e.target.value }))}
-              placeholder={`e.g. Check in with ${contact.name.split(" ")[0]} about the referral`}
-              className={INPUT_CLASS}
-            />
-          </label>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-label-md font-label text-light-on-surface">Remind me on</span>
-            <DatePicker min={isoDay()} value={followUp.dueDate} onChange={(v) => setFollowUp((f) => ({ ...f, dueDate: v }))} />
-          </div>
-          <div className="flex gap-2">
-            <Button variant="tertiary" onClick={() => setFollowUp(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" icon="add_alert" disabled={!followUp.dueDate}>
-              Save reminder
-            </Button>
-          </div>
-        </form>
-      )}
 
       {notice && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-md border border-lavender-border bg-lavender-soft/60 px-4 py-3 text-body-sm font-body text-light-on-surface">
@@ -647,6 +730,86 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
               <Button type="submit" size="sm" variant="secondary" icon="add" disabled={!newInterest.trim() || interests.length >= 12}>
                 Add
               </Button>
+            </form>
+          </section>
+
+          <section aria-labelledby="tasks-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4">
+            <header className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 id="tasks-heading" className="text-title-md font-title text-light-on-surface">
+                  Follow-up tasks
+                </h2>
+                <CountBadge>{contactTasks.open.length}</CountBadge>
+              </div>
+              <Icon name="task_alt" size={18} className="text-light-on-surface-variant" />
+            </header>
+            {reminders === null ? (
+              <p className="text-body-sm font-body text-light-on-surface-variant">Loading follow-ups...</p>
+            ) : contactTasks.open.length === 0 && contactTasks.done.length === 0 ? (
+              <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">No follow-ups for {contact.name} yet. Create one below so you remember to reach out.</p>
+            ) : (
+              <>
+                {contactTasks.open.length > 0 ? (
+                  <ul className="flex flex-col gap-2.5">
+                    {contactTasks.open.map((r) => (
+                      <TaskItem key={r.id} r={r} busy={taskBusy === r.id} onToggle={() => updateTask(r, { done: true }, "Follow-up marked done.")} onDate={(v) => updateTask(r, { dueDate: v })} onDelete={() => deleteTask(r)} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-body-sm font-body text-light-on-surface-variant">All follow-ups are done.</p>
+                )}
+                {contactTasks.done.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCompleted((v) => !v)}
+                      aria-expanded={showCompleted}
+                      className="self-start inline-flex items-center gap-1 text-label-md font-label text-light-on-surface-variant hover:text-light-on-surface"
+                    >
+                      <Icon name={showCompleted ? "expand_less" : "expand_more"} size={18} />
+                      Completed ({contactTasks.done.length})
+                    </button>
+                    {showCompleted && (
+                      <ul className="flex flex-col gap-2.5">
+                        {contactTasks.done.map((r) => (
+                          <TaskItem key={r.id} r={r} busy={taskBusy === r.id} onToggle={() => updateTask(r, { done: false }, "Follow-up reopened.")} onDate={(v) => updateTask(r, { dueDate: v })} onDelete={() => deleteTask(r)} />
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
+          <section ref={followUpSectionRef} id="create-follow-up" aria-labelledby="create-followup-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4 scroll-mt-24">
+            <header className="flex items-center justify-between gap-2">
+              <h2 id="create-followup-heading" className="text-title-md font-title text-light-on-surface">
+                Create follow-up reminder
+              </h2>
+              <Icon name="add_alert" size={18} className="text-light-primary" />
+            </header>
+            <form onSubmit={createFollowUp} className="flex flex-col gap-3.5">
+              <label className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Follow-up task</span>
+                <textarea
+                  ref={followUpInputRef}
+                  rows={2}
+                  value={followUp.reason}
+                  onChange={(e) => setFollowUp((f) => ({ ...f, reason: e.target.value }))}
+                  placeholder={`e.g. Check in with ${contact.name.split(" ")[0]} about the referral`}
+                  className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2 text-body-sm font-body text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none resize-none"
+                />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-label-sm font-label text-light-on-surface">Remind me on</span>
+                <DatePicker min={isoDay()} value={followUp.dueDate} onChange={(v) => setFollowUp((f) => ({ ...f, dueDate: v }))} ariaLabel="Reminder date" />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button type="submit" icon="add_alert" disabled={!followUp.dueDate}>
+                  Save reminder
+                </Button>
+              </div>
             </form>
           </section>
         </div>

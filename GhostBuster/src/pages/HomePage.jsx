@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import { getReminderDueStatus, daysOverdue, sortRemindersForDisplay } from "../reminderUtils"
-import { cx, Icon, Avatar, EmptyNote, formatToday, greeting, healthOf, parseDay } from "./ui"
-import { RadarHomeCard, isActiveSignal, useRadarSignals } from "./OpportunityRadarPage"
+import { cx, Icon, Avatar, EmptyNote, INPUT_CLASS, formatToday, greeting, healthOf, parseDay } from "./ui"
+import { RadarHomeCard, isActiveSignal, radarErrorMessage, useRadarSignals } from "./OpportunityRadarPage"
+import { RELATIONSHIP_TYPES } from "./AddContactPage"
 
 const DAY = 86400000
 const noDash = (s) => String(s || "").replace(/\s*—\s*/g, ". ")
@@ -23,6 +24,264 @@ function KpiCard({ label, icon, value, meta, metaClass = "text-light-on-surface-
       </div>
       <p className="text-body-sm font-body text-light-on-surface-variant">{foot}</p>
     </article>
+  )
+}
+
+/** "Just now", "2h ago", "Yesterday", "3d ago", "Dec 12". Date-only values show day granularity. */
+function relTime(value) {
+  const t = parseDay(value)
+  if (t == null) return ""
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(value))
+  const startOf = (x) => {
+    const d = new Date(x)
+    d.setHours(0, 0, 0, 0)
+    return d.getTime()
+  }
+  const days = Math.round((startOf(Date.now()) - startOf(t)) / DAY)
+  if (!dateOnly && days === 0) {
+    const mins = Math.max(0, Math.floor((Date.now() - t) / 60000))
+    if (mins < 1) return "Just now"
+    if (mins < 60) return `${mins}m ago`
+    return `${Math.floor(mins / 60)}h ago`
+  }
+  if (days <= 0) return "Today"
+  if (days === 1) return "Yesterday"
+  if (days < 7) return `${days}d ago`
+  const d = new Date(t)
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  })
+}
+
+const snippet = (s, n = 140) => {
+  const t = noDash(String(s || "").replace(/\s+/g, " ").trim())
+  return t.length > n ? `${t.slice(0, n).trimEnd()}...` : t
+}
+
+const CHANNEL_ICON = {
+  email: "mail",
+  call: "call",
+  "coffee chat": "coffee",
+  coffee: "coffee",
+  meeting: "groups",
+  "linkedin message": "chat",
+  linkedin: "chat",
+  event: "event",
+}
+
+function ActivityRow({ icon, tone = "lavender", children, detail, when }) {
+  return (
+    <div className="p-4 flex items-start justify-between gap-4">
+      <div className="flex items-start gap-3.5 min-w-0">
+        <span
+          className={cx(
+            "w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5",
+            tone === "success"
+              ? "bg-success-container text-success"
+              : "bg-lavender-soft border border-lavender-border text-light-primary"
+          )}
+        >
+          <Icon name={icon} size={16} />
+        </span>
+        <div className="flex flex-col gap-1 min-w-0">
+          <p className="text-body-md font-body text-light-on-surface break-words">{children}</p>
+          {detail && <p className="text-body-sm font-body text-light-on-surface-variant break-words">{detail}</p>}
+        </div>
+      </div>
+      <span className="font-mono text-mono-sm text-light-on-surface-variant shrink-0 tabular-nums">{when}</span>
+    </div>
+  )
+}
+
+const QA_EMPTY = { name: "", email: "", role: "", company: "", relationshipType: "", notes: "" }
+
+function QuickAddContact({ openContact, onAdded }) {
+  const [form, setForm] = useState(QA_EMPTY)
+  const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const [added, setAdded] = useState(null)
+  const set = (k) => (e) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }))
+    setErrors((x) => ({ ...x, [k]: undefined }))
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    const name = form.name.trim()
+    const email = form.email.trim()
+    const next = {}
+    if (!name) next.name = "Enter a name."
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid email address."
+    setErrors(next)
+    if (Object.keys(next).length) return
+    setSaving(true)
+    setError(null)
+    setAdded(null)
+    try {
+      const payload = {}
+      for (const [k, v] of Object.entries(form)) payload[k] = String(v).trim()
+      payload.name = name
+      const res = await api.createContact(payload)
+      const c = res?.contact
+      setAdded({ id: c?.id ?? null, name: c?.name || name })
+      setForm(QA_EMPTY)
+      onAdded?.(c)
+    } catch (err) {
+      setError(err?.message || "Could not save this contact. Try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const errText = (k) =>
+    errors[k] && (
+      <span id={`qa-${k}-error`} className="text-label-sm font-label text-light-error">
+        {errors[k]}
+      </span>
+    )
+
+  return (
+    <section
+      id="quick-add-section"
+      aria-labelledby="quick-add-heading"
+      className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="quick-add-heading" className="font-headline text-headline-sm text-light-on-surface">
+          Quick add contact
+        </h2>
+        <Icon name="person_add" size={20} className="text-light-primary" />
+      </div>
+      <p className="text-body-sm font-body text-light-on-surface-variant">
+        Capture someone you just met along with one memorable detail.
+      </p>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label-md font-label text-light-on-surface">Full name</span>
+          <input
+            type="text"
+            required
+            value={form.name}
+            onChange={set("name")}
+            placeholder="e.g., Maya Lin"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "qa-name-error" : undefined}
+            className={cx(INPUT_CLASS, errors.name && "border-light-error")}
+          />
+          {errText("name")}
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label-md font-label text-light-on-surface">Email</span>
+          <input
+            type="email"
+            value={form.email}
+            onChange={set("email")}
+            placeholder="e.g., maya@example.com"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "qa-email-error" : undefined}
+            className={cx(INPUT_CLASS, errors.email && "border-light-error")}
+          />
+          {errText("email")}
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-3.5">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md font-label text-light-on-surface">Role</span>
+            <input type="text" value={form.role} onChange={set("role")} placeholder="e.g., Principal PM" className={INPUT_CLASS} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md font-label text-light-on-surface">Company</span>
+            <input type="text" value={form.company} onChange={set("company")} placeholder="e.g., Notion" className={INPUT_CLASS} />
+          </label>
+        </div>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label-md font-label text-light-on-surface">Relationship type</span>
+          <select value={form.relationshipType} onChange={set("relationshipType")} className={INPUT_CLASS}>
+            <option value="">Select type</option>
+            {RELATIONSHIP_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label-md font-label text-light-on-surface">Conversation memory</span>
+          <textarea
+            rows={2}
+            value={form.notes}
+            onChange={set("notes")}
+            placeholder="Where you met or what to remember..."
+            className={cx(INPUT_CLASS, "resize-none")}
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-body-sm font-body text-light-error">
+            {error}
+          </p>
+        )}
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+          {added && (
+            <span role="status" className="flex items-center gap-2 min-w-0">
+              <span className="text-label-sm font-label text-success truncate">Added {added.name} to your network</span>
+              {added.id != null && (
+                <button type="button" onClick={() => openContact?.(added.id)} className="text-light-primary hover:underline shrink-0">
+                  <span className="text-label-sm font-label">Open profile</span>
+                </button>
+              )}
+            </span>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="ml-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label transition-colors duration-state-change ease-state-change hover:bg-light-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 disabled:opacity-60"
+          >
+            {saving && <Icon name="progress_activity" size={18} className="animate-spin" />}
+            <span className="text-label-lg font-label">{saving ? "Saving..." : "Save contact"}</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function RadarEmptyCard({ setPage, refreshing, onRefresh, error }) {
+  return (
+    <section aria-labelledby="radar-heading" className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon name="auto_awesome" size={20} className="text-light-primary" />
+          <h2 id="radar-heading" className="font-headline text-headline-sm text-light-on-surface">
+            Opportunity Radar
+          </h2>
+        </div>
+        <button type="button" onClick={() => setPage?.("radar")} className="text-light-primary hover:underline">
+          <span className="text-label-md font-label">Explore all</span>
+        </button>
+      </div>
+      <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 shadow-sm flex flex-col items-start gap-3">
+        <h3 className="text-title-sm font-title text-light-on-surface">No signals yet</h3>
+        <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+          GhostBuster scans your touchpoints for warm intros, good timing and people worth reconnecting with. Refresh to look for new signals.
+        </p>
+        {error && (
+          <p role="alert" className="text-body-sm font-body text-light-error">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change disabled:opacity-60"
+        >
+          <Icon name={refreshing ? "progress_activity" : "refresh"} size={16} className={refreshing ? "animate-spin" : ""} />
+          <span className="text-label-md font-label">{refreshing ? "Refreshing..." : "Refresh signals"}</span>
+        </button>
+      </div>
+    </section>
   )
 }
 
@@ -49,22 +308,26 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
   const [contacts, setContacts] = useState([])
   const [reminders, setReminders] = useState([])
   const [logs, setLogs] = useState([])
+  const [applications, setApplications] = useState([])
+  const [refreshing, setRefreshing] = useState(false)
   const [profileName, setProfileName] = useState("")
   const [filter, setFilter] = useState("all")
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const [c, r, l, p] = await Promise.allSettled([
+      const [c, r, l, p, a] = await Promise.allSettled([
         api.getContacts(),
         api.getReminders(),
         api.getOutreachLogs(),
         api.getProfile(),
+        api.getApplications(),
       ])
       if (cancelled) return
       if (c.status === "fulfilled") setContacts(c.value?.contacts || [])
       if (r.status === "fulfilled") setReminders(r.value?.reminders || [])
       if (l.status === "fulfilled") setLogs(l.value?.logs || [])
+      if (a.status === "fulfilled") setApplications(a.value?.applications || [])
       if (p.status === "fulfilled") setProfileName(p.value?.profile?.name || "")
       if (c.status === "rejected" && r.status === "rejected") setError("Could not load your data. Try refreshing.")
       setLoading(false)
@@ -140,6 +403,80 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
     [contacts]
   )
 
+  const byId = useMemo(() => new Map(contacts.map((c) => [Number(c.id), c])), [contacts])
+
+  const activity = useMemo(() => {
+    const items = []
+    for (const l of logs) {
+      const t = parseDay(l.contactedAt)
+      if (t == null) continue
+      const c = byId.get(Number(l.contactId))
+      const channel = String(l.channel || "").trim()
+      items.push({
+        key: `log-${l.id}`,
+        t,
+        at: l.contactedAt,
+        icon: CHANNEL_ICON[channel.toLowerCase()] || "edit_note",
+        tone: "lavender",
+        contact: c,
+        name: c?.name || l.contactName || "a contact",
+        verb: channel ? `Logged ${channel.toLowerCase()} with` : "Logged a touchpoint with",
+        detail: snippet(l.note),
+      })
+    }
+    for (const c of contacts) {
+      const t = parseDay(c.createdAt)
+      if (t == null) continue
+      items.push({
+        key: `contact-${c.id}`,
+        t,
+        at: c.createdAt,
+        icon: "person_add",
+        tone: "lavender",
+        contact: c,
+        name: c.name,
+        verb: "Added",
+        suffix: " to your network",
+        detail: [c.role, c.company].filter(Boolean).join(", "),
+      })
+    }
+    for (const a of applications) {
+      const done = a.status === "completed" && a.completedAt
+      const at = done ? a.completedAt : a.updatedAt || a.createdAt
+      const t = parseDay(at)
+      if (t == null) continue
+      const what = [a.role, a.company].filter(Boolean).join(" at ") || "an application"
+      items.push({
+        key: `app-${a.id}`,
+        t,
+        at,
+        icon: done ? "task_alt" : "work",
+        tone: done ? "success" : "lavender",
+        text: done ? "Completed application for " : "Added application for ",
+        name: what,
+        detail: done ? "Status: completed" : "Status: to do",
+      })
+    }
+    return items.sort((x, y) => y.t - x.t).slice(0, 6)
+  }, [logs, contacts, applications, byId])
+
+  const recommended = radarSignals.length + due.length
+
+  async function refreshSignals() {
+    setRefreshing(true)
+    radar.setError(null)
+    try {
+      await api.refreshRadar()
+      const d = await api.getRadar()
+      radar.setData({ signals: d?.signals || [], refreshedAt: d?.refreshedAt || null, logsUsed: d?.logsUsed ?? null })
+      onDataChanged?.()
+    } catch (e) {
+      radar.setError(radarErrorMessage(e))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   const rows = due.filter((r) => {
     const s = getReminderDueStatus(r)
     if (filter === "today") return s.dueToday
@@ -211,19 +548,29 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
               foot={channelBreakdown || "No outreach logged this week"}
             />
             <KpiCard
-              label="Follow-ups due"
-              icon="schedule"
-              value={due.length}
-              meta={overdueCount ? `${overdueCount} overdue` : "On track"}
-              metaClass={overdueCount ? "text-light-error" : "text-success"}
-              foot={`${todayCount} due today`}
+              label="Recommended actions"
+              icon="auto_awesome"
+              value={recommended}
+              meta={
+                radarSignals.length > 0 ? (
+                  <button type="button" onClick={() => setPage?.("radar")} className="text-light-primary hover:underline">
+                    {radarSignals.length} ready to approve
+                  </button>
+                ) : null
+              }
+              metaClass="text-light-primary"
+              foot={
+                recommended
+                  ? `${plural(radarSignals.length, "radar signal")} • ${plural(due.length, "follow-up")} due${overdueCount ? ` (${overdueCount} overdue)` : ""}`
+                  : "Nothing needs your attention right now"
+              }
             />
           </>
         )}
       </section>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        <div className={cx("flex flex-col gap-8", cooling.length > 0 ? "xl:col-span-8" : "xl:col-span-12")}>
+        <div className="xl:col-span-8 flex flex-col gap-8 min-w-0">
           {loading ? (
             <Skeleton className="h-[200px]" />
           ) : (
@@ -418,13 +765,73 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
               </div>
             )}
           </section>
+
+          <section aria-labelledby="activity-heading" className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="activity-heading" className="font-headline text-headline-sm text-light-on-surface">
+                Recent activity
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPage?.("conversations")}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-light-primary font-label transition-colors duration-state-change ease-state-change hover:bg-lavender-soft"
+              >
+                <span className="text-label-lg font-label">View all</span>
+              </button>
+            </div>
+            {loading ? (
+              <Skeleton className="h-[200px]" />
+            ) : activity.length === 0 ? (
+              <EmptyNote icon="history">No activity yet. Log a touchpoint or add a contact and it will show up here.</EmptyNote>
+            ) : (
+              <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm divide-y divide-light-outline-variant">
+                {activity.map((a) => (
+                  <ActivityRow key={a.key} icon={a.icon} tone={a.tone} detail={a.detail} when={relTime(a.at)}>
+                    {a.text || `${a.verb} `}
+                    {a.contact ? (
+                      <button
+                        type="button"
+                        onClick={() => openContact?.(a.contact.id)}
+                        className="font-semibold hover:text-light-primary hover:underline text-left"
+                      >
+                        {a.name}
+                      </button>
+                    ) : (
+                      <span className="font-semibold">{a.name}</span>
+                    )}
+                    {a.suffix || ""}
+                  </ActivityRow>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
 
-        {!loading && (radarSignals.length > 0 || cooling.length > 0) && (
-          <div className="xl:col-span-4 flex flex-col gap-8">
-            {radarSignals.length > 0 ? (
+        <div className="xl:col-span-4 flex flex-col gap-8 min-w-0">
+          {loading ? (
+            <Skeleton className="h-[220px]" />
+          ) : radarSignals.length > 0 ? (
+            <div className="flex flex-col gap-2">
               <RadarHomeCard signals={radarSignals} busyId={radar.busyId} onAct={radar.act} setPage={setPage} />
-            ) : (
+              {radar.error && (
+                <p role="alert" className="text-body-sm font-body text-light-error">
+                  {radar.error}
+                </p>
+              )}
+            </div>
+          ) : (
+            <RadarEmptyCard setPage={setPage} refreshing={refreshing} onRefresh={refreshSignals} error={radar.error} />
+          )}
+
+          <QuickAddContact
+            openContact={openContact}
+            onAdded={(c) => {
+              if (c) setContacts((list) => [...list, c])
+              onDataChanged?.()
+            }}
+          />
+
+          {!loading && cooling.length > 0 && (
             <section
               aria-labelledby="attention-heading"
               className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4"
@@ -480,9 +887,8 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
                 ))}
               </div>
             </section>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </>
   )

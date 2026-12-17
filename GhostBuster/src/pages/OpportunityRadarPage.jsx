@@ -156,12 +156,68 @@ export function RadarHomeCard({ signals, busyId, onAct, setPage }) {
   )
 }
 
-/** AI assistant's "Suggested introductions" card. Renders nothing when there are none. */
-export function SuggestedIntroductionsCard({ openCompose, onDataChanged }) {
-  const { data, busyId, act } = useRadarSignals({ openCompose, onDataChanged })
+/** AI assistant's "Suggested introductions" card. Always shown; empty state offers a refresh. */
+export function SuggestedIntroductionsCard({ setPage, openCompose, onDataChanged }) {
+  const { data, setData, loaded, busyId, error, setError, act } = useRadarSignals({ openCompose, onDataChanged })
   const byId = useContactsById()
+  const [finding, setFinding] = useState(false)
   const intros = data.signals.filter((s) => isActiveSignal(s) && s.type === "introduction")
-  if (!intros.length) return null
+
+  async function findIntros() {
+    setFinding(true)
+    setError(null)
+    try {
+      await api.refreshRadar()
+      const d = await api.getRadar()
+      setData({ signals: d?.signals || [], refreshedAt: d?.refreshedAt || null, logsUsed: d?.logsUsed ?? null })
+      onDataChanged?.()
+    } catch (e) {
+      setError(radarErrorMessage(e))
+    } finally {
+      setFinding(false)
+    }
+  }
+
+  const footer = (
+    <>
+      {error && (
+        <div role="alert" className="rounded border border-light-error/40 bg-light-error-container px-3 py-2 text-body-sm font-body text-light-error">
+          {error}
+        </div>
+      )}
+      <button type="button" onClick={() => setPage?.("radar")} className="self-start text-light-primary hover:underline">
+        <span className="text-label-md font-label">Open Opportunity Radar</span>
+      </button>
+    </>
+  )
+
+  if (!intros.length)
+    return (
+      <section aria-labelledby="suggest-intros-heading" className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-3.5">
+        <header className="flex items-center gap-2">
+          <Icon name="handshake" size={19} className="text-light-primary" />
+          <h2 id="suggest-intros-heading" className="text-title-md font-title text-light-on-surface">
+            Suggested introductions
+          </h2>
+        </header>
+        <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+          {loaded
+            ? "No introductions suggested yet. GhostBuster looks for contacts in your network who should meet each other, based on your notes and logged conversations."
+            : "Loading introductions…"}
+        </p>
+        <button
+          type="button"
+          onClick={findIntros}
+          disabled={finding || !loaded}
+          className="self-start inline-flex items-center gap-2 px-3.5 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change disabled:opacity-60"
+        >
+          <Icon name={finding ? "progress_activity" : "auto_awesome"} size={18} className={cx(finding && "animate-spin")} />
+          <span className="text-label-md font-label">{finding ? "Finding introductions…" : "Find introductions"}</span>
+        </button>
+        {footer}
+      </section>
+    )
+
   return (
     <section aria-labelledby="suggest-intros-heading" className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-3.5">
       <header className="flex items-center justify-between gap-2">
@@ -207,6 +263,7 @@ export function SuggestedIntroductionsCard({ openCompose, onDataChanged }) {
           </div>
         )
       })}
+      {footer}
     </section>
   )
 }
@@ -353,7 +410,34 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
     for (const s of active) m[s.type] = (m[s.type] || 0) + 1
     return m
   }, [active])
-  const sections = RADAR_TYPES.filter((t) => counts[t.key] && (category === "all" || category === t.key))
+
+  // Highlight the section currently in view.
+  useEffect(() => {
+    if (!loaded || typeof IntersectionObserver === "undefined") return
+    const els = ["all", ...RADAR_TYPES.map((t) => t.key)].map((k) => document.getElementById(`radar-section-${k}`)).filter(Boolean)
+    const visible = new Map()
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null)
+        let best = null
+        for (const el of els) {
+          const top = visible.get(el.id)
+          if (top != null && (best == null || top < best.top)) best = { id: el.id, top }
+        }
+        if (best) setCategory(best.id.replace("radar-section-", ""))
+      },
+      { rootMargin: "-72px 0px -45% 0px", threshold: 0 }
+    )
+    els.forEach((el) => obs.observe(el))
+    return () => obs.disconnect()
+  }, [loaded])
+
+  function jumpTo(key) {
+    setCategory(key)
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    if (key === "all") window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })
+    else document.getElementById(`radar-section-${key}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
+  }
 
   const kicker = data.refreshedAt
     ? data.logsUsed != null
@@ -363,7 +447,7 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="radar-page-heading" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <section id="radar-section-all" aria-labelledby="radar-page-heading" style={{ scrollMarginTop: 80 }} className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5 max-w-prose">
           <div className="flex items-center gap-2">
             <Icon name="auto_awesome" size={20} className="text-light-primary" />
@@ -396,18 +480,17 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
       )}
 
       <section
-        aria-label="Filter opportunities by category and networking goal"
+        aria-label="Jump to a category and filter by networking goal"
         className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-light-outline-variant"
       >
-        <div className="flex flex-wrap items-center gap-2" role="tablist">
+        <nav className="flex flex-wrap items-center gap-2" aria-label="Signal categories">
           {[{ key: "all", label: `All signals (${active.length})` }, ...RADAR_TYPES.map((t) => ({ key: t.key, label: `${t.label} (${counts[t.key] || 0})` }))].map(
             (t) => (
               <button
                 key={t.key}
                 type="button"
-                role="tab"
-                aria-selected={category === t.key}
-                onClick={() => setCategory(t.key)}
+                aria-current={category === t.key ? "true" : undefined}
+                onClick={() => jumpTo(t.key)}
                 className={cx(
                   "px-3.5 py-2 rounded-full border transition-colors duration-state-change",
                   category === t.key
@@ -419,7 +502,7 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
               </button>
             )
           )}
-        </div>
+        </nav>
         {goals.length > 0 && (
           <label className="flex items-center gap-2 shrink-0">
             <span className="text-label-sm font-label text-light-on-surface-variant whitespace-nowrap">Networking goal</span>
@@ -439,7 +522,7 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
         )}
       </section>
 
-      {loaded && sections.length === 0 && (
+      {loaded && active.length === 0 && (
         <section className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-6 flex flex-col items-start gap-3">
           <div className="flex items-center gap-2">
             <Icon name="radar" size={20} className="text-light-primary" />
@@ -466,26 +549,43 @@ export default function OpportunityRadarPage({ openContact, openCompose, onDataC
         </section>
       )}
 
-      {sections.map((t) => (
-        <section key={t.key} aria-labelledby={`${t.key}-heading`} className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Icon name={t.icon} size={20} className="text-light-primary" />
-              <h2 id={`${t.key}-heading`} className="font-headline text-headline-sm text-light-on-surface">
-                {t.label}
-              </h2>
+      {RADAR_TYPES.map((t) => {
+        const items = active.filter((s) => s.type === t.key)
+        return (
+          <section
+            key={t.key}
+            id={`radar-section-${t.key}`}
+            aria-labelledby={`${t.key}-heading`}
+            style={{ scrollMarginTop: 80 }}
+            className="flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="flex items-center gap-2">
+                <Icon name={t.icon} size={20} className="text-light-primary" />
+                <h2 id={`${t.key}-heading`} className="font-headline text-headline-sm text-light-on-surface">
+                  {t.label}
+                </h2>
+              </div>
+              <span className="text-label-sm font-label text-light-on-surface-variant">{t.meta}</span>
             </div>
-            <span className="text-label-sm font-label text-light-on-surface-variant">{t.meta}</span>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-            {active
-              .filter((s) => s.type === t.key)
-              .map((s) => (
-                <SignalCard key={s.id} signal={s} byId={byId} busy={busyId === s.id} onAct={act} openContact={openContact} />
-              ))}
-          </div>
-        </section>
-      ))}
+            {items.length ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                {items.map((s) => (
+                  <SignalCard key={s.id} signal={s} byId={byId} busy={busyId === s.id} onAct={act} openContact={openContact} />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest px-4 py-5">
+                <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                  {loaded
+                    ? `No ${t.label.toLowerCase()} yet. Refresh signals after logging more conversations.`
+                    : "Loading signals…"}
+                </p>
+              </div>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }
