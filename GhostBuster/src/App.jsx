@@ -22,6 +22,16 @@ import { api } from "./api"
 import { requestPendingFillReports } from "./autofillBridge"
 import { GMAIL_CONTACTS_RETURN_KEY } from "./components/GmailContacts"
 import { GMAIL_FOLLOWUPS_EVENT } from "./components/Reminders"
+import MessageComposer from "./components/MessageComposer"
+import AppShell from "./pages/AppShell"
+import HomePage from "./pages/HomePage"
+import NetworkPage from "./pages/NetworkPage"
+import ContactProfilePage from "./pages/ContactProfilePage"
+import AddContactPage from "./pages/AddContactPage"
+import FollowUpsPage from "./pages/FollowUpsPage"
+import AssistantPage from "./pages/AssistantPage"
+import SettingsPage from "./pages/SettingsPage"
+import { Icon } from "./pages/ui"
 
 function localDateString() {
   const d = new Date()
@@ -52,13 +62,30 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState(null)
+  // Redesigned shell: selected contact, top-bar search, and sidebar counts.
+  const [contactId, setContactId] = useState(null)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [counts, setCounts] = useState({ contacts: 0, followUps: 0 })
+  const [dataVersion, setDataVersion] = useState(0)
+  const refreshCounts = () => setDataVersion((v) => v + 1)
+
+  function openContact(id) {
+    setContactId(id)
+    setPageState("contact")
+    window.scrollTo({ top: 0 })
+  }
+
+  function openCompose(prefill) {
+    setComposePrefill(prefill || null)
+    setComposeOpen(true)
+  }
 
   function setPage(next) {
     if (next === "compose") {
       setComposeOpen(true)
-      setPageState("contacts")
       return
     }
+    if (next === "notifications") next = "reminders"
     setPageState(next)
   }
 
@@ -236,6 +263,23 @@ export default function App() {
     return () => window.removeEventListener(GETTING_STARTED_RESTORED_EVENT, goHome)
   }, [])
 
+  // Sidebar counts: contacts, and follow-ups due today or overdue.
+  useEffect(() => {
+    if (!authUser) return
+    let cancelled = false
+    Promise.all([api.getContacts().catch(() => null), api.getReminders().catch(() => null)]).then(([c, r]) => {
+      if (cancelled) return
+      const today = localDateString()
+      setCounts({
+        contacts: c?.contacts?.length || 0,
+        followUps: (r?.reminders || []).filter((x) => !x.done && x.dueDate && x.dueDate <= today).length,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [authUser, page, dataVersion])
+
   async function handleLogout() {
     try {
       await api.logout()
@@ -261,105 +305,86 @@ export default function App() {
     return <Login error={authError} onDemoLogin={setAuthUser} />
   }
 
+  const pageProps = { setPage, openContact, openCompose, user: authUser, onDataChanged: refreshCounts }
+  // Pages not in the redesigned navigation still render (reachable from links) in their old styling.
+  const legacy = (node) => (
+    <div className="gb-app gb-ui-premium gb-ui-spacex" style={{ background: "transparent" }}>
+      {node}
+    </div>
+  )
+
   return (
-    <div
-      className="gb-app gb-app--cinema gb-ui-premium gb-ui-spacex"
-      style={{ color: "var(--gb-text)", fontFamily: font.body }}
-    >
-      {authUser.demo && (
-        <div
-          role="note"
-          style={{
-            padding: "8px clamp(16px, 3vw, 40px)",
-            background: "var(--gb-warning-soft)",
-            borderBottom: "1px solid var(--gb-border)",
-            color: "var(--gb-warning)",
-            fontSize: 13,
-            fontFamily: font.body,
-          }}
-        >
-          You&apos;re in a demo account with sample data. It&apos;s deleted after a week, AI requests are limited, and
-          Gmail and Calendar aren&apos;t available.
-        </div>
-      )}
-      <CinematicBackground enableVideo={false} />
-      <div className="gb-app-content">
-        <header className="gb-header gb-header--cinema">
-          <div className="gb-header-bar">
+    <>
+      <AppShell
+        page={page}
+        setPage={setPage}
+        user={authUser}
+        counts={counts}
+        hasUnread={counts.followUps > 0}
+        onQuickAdd={() => setPage("addContact")}
+        onSearch={(q) => {
+          setSearchQuery(q)
+          setPage("contacts")
+        }}
+      >
+        {authUser.demo && (
+          <div
+            role="note"
+            className="flex items-center gap-3 rounded-md border border-light-outline-variant bg-warning-container px-4 py-3 text-body-sm font-body text-warning"
+          >
+            <Icon name="info" size={18} />
+            You&apos;re in a demo account with sample data. It&apos;s deleted after a week, AI requests are limited, and
+            Gmail and Calendar aren&apos;t available.
+          </div>
+        )}
+        {googleNotice && (
+          <div
+            role="status"
+            className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-body-sm font-body ${
+              googleNotice.type === "error"
+                ? "border-light-error-container bg-light-error-container text-light-error"
+                : "border-lavender-border bg-lavender-soft text-light-on-secondary-container"
+            }`}
+          >
+            <span>{googleNotice.text}</span>
             <button
               type="button"
-              className="gb-brand-lockup"
-              aria-label="GhostBuster home"
-              title="Home"
+              aria-label="Dismiss"
               onClick={() => {
-                setComposeOpen(false)
-                setPage("dashboard")
+                setGoogleNotice(null)
+                setGoogleNoticeTarget(null)
               }}
             >
-              <span className="gb-brand-ring">
-                <GhostBusterLogo size={HEADER_LOGO_SIZE} />
-              </span>
-              <BrandName variant="header" />
+              <Icon name="close" size={18} />
             </button>
-
-            <nav className="gb-nav-rail" role="tablist" aria-label="Main navigation">
-              {NAV.map((n) => {
-                const active = page === n.id
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    id={`tab-${n.id}`}
-                    onClick={() => setPage(n.id)}
-                    className={`gb-nav-tab${active ? " gb-nav-tab--active" : ""}`}
-                  >
-                    {n.label}
-                  </button>
-                )
-              })}
-            </nav>
-
-            <div className="gb-header-actions">
-              <NotificationBell setPage={setPage} currentPage={page} />
-              <ProfileMenu
-                authUser={authUser}
-                onLogout={handleLogout}
-                onAccountDeleted={handleAccountDeleted}
-                setPage={setPage}
-                open={accountMenuOpen}
-                onOpenChange={(v) => {
-                  setAccountMenuOpen(v)
-                  if (!v) setAccountMenuView("menu")
-                }}
-                openView={accountMenuView}
-                googleNotice={googleNoticeTarget === "settings" ? googleNotice : null}
-                onConsumeGoogleNotice={() => {
-                  setGoogleNotice(null)
-                  setGoogleNoticeTarget(null)
-                }}
-              />
-            </div>
           </div>
-        </header>
+        )}
 
-        <main
-          key={page}
-          className={`gb-main gb-page-enter${page === "dashboard" ? " gb-dashboard-layout" : ""}`}
-          style={{
-            paddingLeft: PAGE_PADDING_X,
-            paddingRight: PAGE_PADDING_X,
-            paddingBottom: 80,
-          }}
-        >
-          {page === "dashboard" && <Dashboard setPage={setPage} />}
-          {page === "notifications" && <Notifications setPage={setPage} />}
-          {page === "contacts" && (
-            <ContactHub
-              setPage={setPage}
-              composeOpen={composeOpen}
-              onComposeOpenChange={setComposeOpen}
+        {page === "dashboard" && <HomePage {...pageProps} />}
+        {page === "contacts" && <NetworkPage key={searchQuery} {...pageProps} searchQuery={searchQuery} />}
+        {page === "contact" && <ContactProfilePage key={contactId} {...pageProps} contactId={contactId} />}
+        {page === "addContact" && <AddContactPage {...pageProps} />}
+        {page === "reminders" && <FollowUpsPage {...pageProps} />}
+        {page === "assistant" && <AssistantPage {...pageProps} />}
+        {page === "settings" && (
+          <SettingsPage {...pageProps} onLogout={handleLogout} onAccountDeleted={handleAccountDeleted} />
+        )}
+        {page === "tracker" && legacy(<Tracker />)}
+        {page === "updates" && legacy(<Updates setPage={setPage} setComposePrefill={openCompose} />)}
+        {page === "applications" && legacy(<Applications />)}
+        {page === "about" && legacy(<About />)}
+      </AppShell>
+
+      {composeOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-light-scrim/30" onClick={() => setComposeOpen(false)} aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-label="Compose a message"
+            className="gb-app relative h-full w-full max-w-[560px] overflow-y-auto bg-light-surface-container-lowest border-l border-light-outline-variant shadow-xl"
+          >
+            <MessageComposer
+              embedded
               composePrefill={composePrefill}
               onConsumePrefill={() => setComposePrefill(null)}
               googleNotice={googleNoticeTarget === "compose" ? googleNotice : null}
@@ -367,36 +392,11 @@ export default function App() {
                 setGoogleNotice(null)
                 setGoogleNoticeTarget(null)
               }}
+              onClose={() => setComposeOpen(false)}
             />
-          )}
-          {page === "reminders" && (
-            <Reminders
-              googleNotice={googleNoticeTarget === "reminders" ? googleNotice : null}
-              onConsumeGoogleNotice={() => {
-                setGoogleNotice(null)
-                setGoogleNoticeTarget(null)
-              }}
-            />
-          )}
-          {page === "tracker" && <Tracker />}
-          {page === "updates" && <Updates setPage={setPage} setComposePrefill={setComposePrefill} />}
-          {page === "applications" && (
-            <Applications
-              googleNotice={googleNoticeTarget === "applications" ? googleNotice : null}
-              onConsumeGoogleNotice={() => {
-                setGoogleNotice(null)
-                setGoogleNoticeTarget(null)
-              }}
-            />
-          )}
-          {page === "about" && <About />}
-        </main>
-      </div>
-      <AskGhostBuster
-        setPage={setPage}
-        raised={page === "contacts" || page === "tracker"}
-        hidden={page === "contacts" && composeOpen}
-      />
-    </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

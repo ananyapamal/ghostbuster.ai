@@ -1,0 +1,533 @@
+import React, { useEffect, useMemo, useState } from "react"
+import { api } from "../api"
+import { readPreferences } from "../preferences"
+import {
+  getReminderDueStatus,
+  daysOverdue,
+  daysUntilDue,
+  sortRemindersForDisplay,
+  parseDueDay,
+  formatDayIso,
+} from "../reminderUtils"
+import { generateAutoReminders, dismissAutoSuggestion } from "../autoReminders"
+import { cx, Icon, Button, Avatar, EmptyNote, Field, INPUT_CLASS, SELECT_CLASS, formatToday } from "./ui"
+
+const noDash = (s) => String(s || "").replace(/\s*—\s*/g, ". ")
+
+function shortDate(value) {
+  const d = parseDueDay(value)
+  return d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "No date"
+}
+
+function statusOf(r) {
+  if (r.done) return "completed"
+  const s = getReminderDueStatus(r)
+  if (s.overdue) return "overdue"
+  if (s.dueToday) return "today"
+  return "upcoming"
+}
+
+const STAT_CARDS = [
+  { key: "today", label: "Due today", icon: "today", iconClass: "text-warning" },
+  { key: "overdue", label: "Overdue", icon: "error_outline", iconClass: "text-light-error", valueClass: "text-light-error" },
+  { key: "upcoming", label: "Upcoming (14 days)", icon: "event", iconClass: "text-light-primary" },
+  { key: "completed", label: "Completed", icon: "task_alt", iconClass: "text-light-secondary" },
+]
+
+const FILTERS = [
+  ["active", "All active"],
+  ["overdue", "Overdue"],
+  ["today", "Due today"],
+  ["upcoming", "Upcoming"],
+  ["completed", "Completed"],
+]
+
+const ROW_ICON_BTN =
+  "p-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change"
+
+const emptyForm = () => ({ contactName: "", reason: "", dueDate: formatDayIso(new Date()) })
+
+export default function FollowUpsPage({ openContact, onDataChanged }) {
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [contacts, setContacts] = useState([])
+  const [reminders, setReminders] = useState([])
+  const [logs, setLogs] = useState([])
+  const [lastResumeUpdate, setLastResumeUpdate] = useState("")
+  const [googleConnected, setGoogleConnected] = useState(false)
+  const [filter, setFilter] = useState("active")
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(emptyForm)
+  const [saving, setSaving] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editDate, setEditDate] = useState("")
+  const [busyId, setBusyId] = useState(null)
+  const [dismissRev, setDismissRev] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const [c, r, g, l, p] = await Promise.allSettled([
+        api.getContacts(),
+        api.getReminders(),
+        api.getGoogleCalendarStatus(),
+        api.getOutreachLogs(),
+        api.getProfile(),
+      ])
+      if (cancelled) return
+      if (c.status === "fulfilled") setContacts(c.value?.contacts || [])
+      if (r.status === "fulfilled") setReminders(r.value?.reminders || [])
+      else setError("Could not load your reminders. Try refreshing.")
+      if (g.status === "fulfilled") setGoogleConnected(Boolean(g.value?.connected))
+      if (l.status === "fulfilled") setLogs(l.value?.logs || [])
+      if (p.status === "fulfilled") setLastResumeUpdate(p.value?.profile?.lastResumeUpdate || "")
+      setLoading(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function refresh() {
+    const { reminders: list } = await api.getReminders()
+    setReminders(list || [])
+    onDataChanged?.()
+  }
+
+  async function run(id, fn, success) {
+    setError(null)
+    setNotice(null)
+    setBusyId(id)
+    try {
+      await fn()
+      await refresh()
+      if (success) setNotice(success)
+      return true
+    } catch (e) {
+      setError(e.message || "Something went wrong.")
+      return false
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const byName = useMemo(() => {
+    const m = new Map()
+    for (const c of contacts) if (c?.name) m.set(c.name.trim().toLowerCase(), c)
+    return m
+  }, [contacts])
+
+  const counts = useMemo(() => {
+    const out = { today: 0, overdue: 0, upcoming: 0, completed: 0 }
+    for (const r of reminders) {
+      const s = statusOf(r)
+      if (s === "upcoming") {
+        const d = daysUntilDue(r)
+        if (d == null || d <= 14) out.upcoming += 1
+      } else out[s] += 1
+    }
+    return out
+  }, [reminders])
+
+  const queue = useMemo(() => {
+    const list = reminders.filter((r) => {
+      const s = statusOf(r)
+      if (filter === "active") return s !== "completed"
+      return s === filter
+    })
+    return sortRemindersForDisplay(list)
+  }, [reminders, filter])
+
+  const suggestions = useMemo(
+    () =>
+      generateAutoReminders({ contacts, outreachLogs: logs, savedReminders: reminders, lastResumeUpdate }).slice(0, 5),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contacts, logs, reminders, lastResumeUpdate, dismissRev]
+  )
+
+  async function createReminder(e) {
+    e.preventDefault()
+    if (!form.contactName || !form.reason.trim() || !form.dueDate) {
+      setError("Pick a contact, add a reason, and choose a due date.")
+      return
+    }
+    setSaving(true)
+    const ok = await run(
+      "new",
+      () =>
+        api.createReminder({
+          contactName: form.contactName,
+          reason: form.reason.trim(),
+          customReason: "",
+          dueDate: form.dueDate,
+          done: false,
+          syncToCalendar: readPreferences().defaultSyncToCalendar,
+        }),
+      "Reminder added."
+    )
+    setSaving(false)
+    if (ok) {
+      setForm(emptyForm())
+      setShowForm(false)
+    }
+  }
+
+  function dismiss(s) {
+    if (s?.suggestionKey) dismissAutoSuggestion(s.suggestionKey)
+    setDismissRev((n) => n + 1)
+  }
+
+  async function approve(s) {
+    const ok = await run(
+      s.id,
+      () =>
+        api.createReminder({
+          contactName: s.contactName.trim(),
+          reason: s.reason,
+          dueDate: s.dueDate,
+          done: false,
+          syncToCalendar: readPreferences().defaultSyncToCalendar,
+        }),
+      `Scheduled a check-in with ${s.contactName}.`
+    )
+    if (ok) dismiss(s)
+  }
+
+  async function saveDate(r) {
+    if (!editDate) return
+    if (await run(r.id, () => api.patchReminder(r.id, { dueDate: editDate }), "Due date updated.")) setEditingId(null)
+  }
+
+  return (
+    <>
+      <section aria-labelledby="followup-page-heading" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5 max-w-prose">
+          <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{formatToday()}</span>
+          <h1
+            id="followup-page-heading"
+            className="font-headline text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance"
+          >
+            Follow-ups
+          </h1>
+          <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">
+            Stay on top of due check-ins and overdue reminders across your network.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <Button icon="add_alert" onClick={() => setShowForm((v) => !v)} aria-expanded={showForm}>
+            New reminder
+          </Button>
+        </div>
+      </section>
+
+      {showForm && (
+        <form
+          onSubmit={createReminder}
+          className="rounded-md bg-light-surface-container-lowest border border-lavender-border p-5 shadow-sm grid grid-cols-1 md:grid-cols-[1fr_2fr_auto] gap-4 items-end"
+        >
+          <Field label="Contact" htmlFor="fu-contact">
+            <select
+              id="fu-contact"
+              className={SELECT_CLASS}
+              value={form.contactName}
+              onChange={(e) => setForm({ ...form, contactName: e.target.value })}
+            >
+              <option value="">Choose a contact</option>
+              {[...contacts]
+                .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+                .map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                    {c.company ? ` (${c.company})` : ""}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <Field label="Reason" htmlFor="fu-reason">
+            <input
+              id="fu-reason"
+              className={INPUT_CLASS}
+              placeholder="Follow up on the referral"
+              value={form.reason}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+            />
+          </Field>
+          <Field label="Due date" htmlFor="fu-due">
+            <input
+              id="fu-due"
+              type="date"
+              className={INPUT_CLASS}
+              value={form.dueDate}
+              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            />
+          </Field>
+          <div className="md:col-span-3 flex justify-end gap-2">
+            <Button variant="tertiary" onClick={() => setShowForm(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : "Save reminder"}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {error && <EmptyNote icon="error">{error}</EmptyNote>}
+      {notice && <EmptyNote icon="check_circle">{notice}</EmptyNote>}
+
+      <section aria-label="Follow-up summary" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+        {STAT_CARDS.map((s) => (
+          <article
+            key={s.key}
+            className="h-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 shadow-sm flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-label-md font-label text-light-on-surface-variant">{s.label}</span>
+              <Icon name={s.icon} size={18} className={s.iconClass} />
+            </div>
+            {loading ? (
+              <div className="h-8 w-10 rounded bg-light-surface-container-low animate-pulse" />
+            ) : (
+              <p
+                className={cx(
+                  "font-headline text-headline-md tabular-nums",
+                  s.valueClass && counts[s.key] > 0 ? s.valueClass : "text-light-on-surface"
+                )}
+              >
+                {counts[s.key]}
+              </p>
+            )}
+          </article>
+        ))}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-light-outline-variant" role="tablist" aria-label="Filter follow-ups">
+        {FILTERS.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={filter === k}
+            onClick={() => setFilter(k)}
+            className={cx(
+              "px-3.5 py-2 rounded-full border transition-colors duration-state-change",
+              filter === k
+                ? "bg-lavender-soft border-lavender-border text-light-primary"
+                : "bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface-variant hover:bg-lavender-soft/60"
+            )}
+          >
+            <span className="text-label-md font-label">{label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+        <div className={cx("flex flex-col gap-6", suggestions.length > 0 ? "xl:col-span-8" : "xl:col-span-12")}>
+          <section aria-labelledby="tasks-table-heading" className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="tasks-table-heading" className="font-headline text-headline-sm text-light-on-surface">
+                Follow-up queue
+              </h2>
+              <span className="text-label-sm font-label text-light-on-surface-variant">
+                {queue.length} {queue.length === 1 ? "reminder" : "reminders"}
+              </span>
+            </div>
+            {loading ? (
+              <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm divide-y divide-light-outline-variant">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="p-4 sm:p-5 flex items-start gap-3.5 animate-pulse">
+                    <div className="w-10 h-10 rounded-full bg-light-surface-container-low shrink-0" />
+                    <div className="flex-1 flex flex-col gap-2">
+                      <div className="h-3 w-1/3 rounded bg-light-surface-container-low" />
+                      <div className="h-3 w-2/3 rounded bg-light-surface-container-low" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : queue.length === 0 ? (
+              <EmptyNote icon="task_alt">
+                {filter === "completed"
+                  ? "No completed follow-ups yet."
+                  : filter === "active"
+                    ? "No active follow-ups. Add a reminder or approve a suggestion."
+                    : "Nothing in this view."}
+              </EmptyNote>
+            ) : (
+              <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm divide-y divide-light-outline-variant">
+                {queue.map((r) => {
+                  const c = byName.get(String(r.contactName || "").trim().toLowerCase())
+                  const st = statusOf(r)
+                  const busy = busyId === r.id
+                  return (
+                    <div
+                      key={r.id}
+                      className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-lavender-soft/25 transition-colors duration-state-change"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <Avatar name={r.contactName} size={40} className="mt-0.5" />
+                        <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            {c ? (
+                              <button
+                                type="button"
+                                onClick={() => openContact?.(c.id)}
+                                className="text-title-sm font-title text-light-on-surface hover:text-light-primary hover:underline"
+                              >
+                                {r.contactName}
+                              </button>
+                            ) : (
+                              <span className="text-title-sm font-title text-light-on-surface">{r.contactName}</span>
+                            )}
+                            {c?.company && (
+                              <span className="text-body-sm font-body text-light-on-surface-variant">{c.company}</span>
+                            )}
+                            {st === "overdue" && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container tabular-nums">
+                                <span className="text-label-sm font-label">{daysOverdue(r)}d overdue</span>
+                              </span>
+                            )}
+                            {st === "today" && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-warning tabular-nums">
+                                <span className="text-label-sm font-label">Due today</span>
+                              </span>
+                            )}
+                            {st === "upcoming" && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-lavender-soft border border-lavender-border text-light-primary tabular-nums">
+                                <span className="text-label-sm font-label">Upcoming</span>
+                              </span>
+                            )}
+                            {st === "completed" && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-success">
+                                <span className="text-label-sm font-label">Completed</span>
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-body-md font-body text-light-on-surface text-pretty">
+                            {noDash(r.customReason || r.reason)}
+                          </p>
+                          {editingId === r.id ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="date"
+                                aria-label="New due date"
+                                className={cx(INPUT_CLASS, "!w-auto !py-1.5")}
+                                value={editDate}
+                                onChange={(e) => setEditDate(e.target.value)}
+                              />
+                              <Button size="sm" onClick={() => saveDate(r)} disabled={busy}>
+                                Save
+                              </Button>
+                              <Button size="sm" variant="tertiary" onClick={() => setEditingId(null)}>
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                              Due {shortDate(r.dueDate)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 self-end lg:self-center">
+                        {!r.done && (
+                          <button
+                            type="button"
+                            className={ROW_ICON_BTN}
+                            aria-label="Reschedule"
+                            title="Reschedule"
+                            onClick={() => {
+                              setEditingId(r.id)
+                              setEditDate(String(r.dueDate || "").slice(0, 10))
+                            }}
+                          >
+                            <Icon name="edit" size={18} />
+                          </button>
+                        )}
+                        {googleConnected && !r.done && (
+                          <button
+                            type="button"
+                            className={cx(ROW_ICON_BTN, r.googleEventId && "text-light-primary")}
+                            aria-label={r.googleEventId ? "On Google Calendar" : "Add to Google Calendar"}
+                            title={r.googleEventId ? "On Google Calendar" : "Add to Google Calendar"}
+                            disabled={busy || Boolean(r.googleEventId)}
+                            onClick={() => run(r.id, () => api.syncReminderToCalendar(r.id), "Added to Google Calendar.")}
+                          >
+                            <Icon name={r.googleEventId ? "event_available" : "event"} size={18} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            run(r.id, () => api.patchReminder(r.id, { done: !r.done }), r.done ? "Reminder reopened." : "Marked complete.")
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-lavender-soft border border-lavender-border text-light-primary hover:bg-light-primary-container transition-colors duration-state-change whitespace-nowrap disabled:opacity-50"
+                        >
+                          <Icon name={r.done ? "undo" : "check_circle"} size={16} />
+                          <span className="text-label-md font-label">{r.done ? "Reopen" : "Mark complete"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {!loading && suggestions.length > 0 && (
+          <div className="xl:col-span-4 flex flex-col gap-6">
+            <section
+              aria-labelledby="smart-suggestions-heading"
+              className="rounded-lg bg-light-surface-container-lowest border border-lavender-border p-5 shadow-sm flex flex-col gap-3.5"
+            >
+              <header className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Icon name="auto_awesome" size={20} className="text-light-primary" />
+                  <h2 id="smart-suggestions-heading" className="text-title-md font-title text-light-on-surface">
+                    Smart follow-up suggestions
+                  </h2>
+                </div>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-lavender-soft border border-lavender-border text-light-primary shrink-0 whitespace-nowrap">
+                  <span className="text-label-sm font-label whitespace-nowrap">{suggestions.length} new</span>
+                </span>
+              </header>
+              {suggestions.map((s) => {
+                const c = contacts.find((x) => x.id === s.contactId)
+                return (
+                  <article key={s.id} className="rounded bg-lavender-soft/50 border border-lavender-border p-3.5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-title-sm font-title text-light-on-surface">Check in with {s.contactName}</span>
+                      {c?.company && <span className="font-mono text-mono-sm text-light-primary text-right">{c.company}</span>}
+                    </div>
+                    <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                      <span className="font-medium text-light-primary">Why:</span> {noDash(s.reason)}
+                    </p>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => dismiss(s)}
+                        className="px-2.5 py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
+                      >
+                        <span className="text-label-sm font-label">Dismiss</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === s.id}
+                        onClick={() => approve(s)}
+                        className="px-3 py-1 rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change disabled:opacity-50"
+                      >
+                        <span className="text-label-sm font-label">Approve &amp; schedule</span>
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
+            </section>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}

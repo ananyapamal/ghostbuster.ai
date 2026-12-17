@@ -10,6 +10,7 @@ import "./spacex-ui.css"
 import "./site-ui.css"
 import "./light-ui.css"
 import "./ghostbuster-ui.css"
+import "./tailwind.css"
 import { initAutofillBridge } from "./autofillBridge"
 
 applyTheme(readPreferences().colorScheme)
