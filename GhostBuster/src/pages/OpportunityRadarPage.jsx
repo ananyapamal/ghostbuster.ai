@@ -17,31 +17,9 @@ const TYPE_BY_KEY = Object.fromEntries(RADAR_TYPES.map((t) => [t.key, t]))
 export const isActiveSignal = (s) => s && !s.dismissed && !s.approved
 
 export function radarTagClass(tag) {
-  const t = String(tag || "")
-  if (/high|strong|match/i.test(t)) return "bg-success-container text-success"
-  return "bg-lavender-soft border border-lavender-border text-light-on-secondary-container"
-}
-
-/** Primary CTA on home radar cards (matches design: intro / fit / outreach). */
-export function radarApproveLabel(signal) {
-  const type = signal?.type
-  const title = String(signal?.title || "")
-  if (type === "introduction" || /intro/i.test(title)) return "Approve intro"
-  if (type === "reconnect" || /reconnect/i.test(title)) return "Approve outreach"
-  if (type === "mentor" || type === "collaboration" || /fit|advisory/i.test(title)) return "Approve fit"
-  if (type === "career") return /intro/i.test(title) ? "Approve intro" : "Approve fit"
-  const meta = TYPE_BY_KEY[type]
-  if (meta?.approve?.toLowerCase().includes("intro")) return "Approve intro"
-  if (meta?.approve?.toLowerCase().includes("check-in")) return "Approve outreach"
-  return "Approve"
-}
-
-export function radarSourceLine(signal, names) {
-  if (names.length === 1 && (signal?.type === "reconnect" || /direct/i.test(String(signal?.subtitle || "")))) {
-    return `Direct • ${names[0]}`
-  }
-  if (names.length) return `Via ${names.join(" and ")}`
-  return signal?.subtitle || ""
+  return /high|strong/i.test(String(tag || ""))
+    ? "bg-success-container text-success"
+    : "bg-lavender-soft border border-lavender-border text-light-on-secondary-container"
 }
 
 export function radarErrorMessage(e) {
@@ -113,9 +91,8 @@ export function signalNames(signal, byId) {
 }
 
 /** Home's compact Opportunity Radar card (top 3 active signals). */
-export function RadarHomeCard({ signals, busyId, onAct, setPage, loading = false }) {
+export function RadarHomeCard({ signals, busyId, onAct, setPage }) {
   const byId = useContactsById()
-  const top = signals.slice(0, 3)
   return (
     <section aria-labelledby="radar-heading" className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
@@ -129,61 +106,52 @@ export function RadarHomeCard({ signals, busyId, onAct, setPage, loading = false
           <span className="text-label-md font-label">Explore all</span>
         </button>
       </div>
-      {loading ? (
-        <p className="text-body-sm font-body text-light-on-surface-variant animate-pulse">Loading opportunities…</p>
-      ) : top.length === 0 ? (
-        <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
-          No active signals right now. Open <span className="font-medium text-light-primary">Explore all</span> to refresh
-          Opportunity Radar.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {top.map((s) => {
-            const names = signalNames(s, byId)
-            return (
-              <article
-                key={s.id}
-                className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 shadow-sm flex flex-col gap-3"
-              >
-                <header className="flex items-start justify-between gap-2">
-                  <h3 className="text-title-sm font-title text-light-on-surface text-pretty pr-2">{s.title}</h3>
-                  {s.tag && (
-                    <span className={cx("inline-flex items-center px-2 py-0.5 rounded-full shrink-0", radarTagClass(s.tag))}>
-                      <span className="text-label-sm font-label">{s.tag}</span>
-                    </span>
-                  )}
-                </header>
-                <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
-                  <span className="font-medium text-light-primary">Why:</span> {s.why}
-                </p>
-                <footer className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
-                  <span className="text-label-sm font-label text-light-on-surface-variant min-w-0 truncate">
-                    {radarSourceLine(s, names)}
+      <div className="flex flex-col gap-3">
+        {signals.slice(0, 3).map((s) => {
+          const names = signalNames(s, byId)
+          return (
+            <article
+              key={s.id}
+              className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 shadow-sm flex flex-col gap-3"
+            >
+              <header className="flex items-start justify-between gap-2">
+                <h3 className="text-title-sm font-title text-light-on-surface">{s.title}</h3>
+                {s.tag && (
+                  <span className={cx("inline-flex items-center px-2 py-0.5 rounded-full shrink-0", radarTagClass(s.tag))}>
+                    <span className="text-label-sm font-label">{s.tag}</span>
                   </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busyId === s.id}
-                      onClick={() => onAct(s, "dismiss")}
-                      className="px-2 py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
-                    >
-                      <span className="text-label-sm font-label">Dismiss</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === s.id}
-                      onClick={() => onAct(s, "approve")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change whitespace-nowrap shrink-0"
-                    >
-                      <span className="text-label-sm font-label">{radarApproveLabel(s)}</span>
-                    </button>
-                  </div>
-                </footer>
-              </article>
-            )
-          })}
-        </div>
-      )}
+                )}
+              </header>
+              <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                <span className="font-medium text-light-primary">Why:</span> {s.why}
+              </p>
+              <footer className="flex items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+                <span className="text-label-sm font-label text-light-on-surface-variant truncate">
+                  {names.length ? `Via ${names.join(" and ")}` : s.subtitle}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyId === s.id}
+                    onClick={() => onAct(s, "dismiss")}
+                    className="px-2 py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
+                  >
+                    <span className="text-label-sm font-label">Dismiss</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === s.id}
+                    onClick={() => onAct(s, "approve")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-primary text-light-on-primary hover:bg-light-on-primary-container transition-colors duration-state-change whitespace-nowrap shrink-0"
+                  >
+                    <span className="text-label-sm font-label">Approve</span>
+                  </button>
+                </div>
+              </footer>
+            </article>
+          )
+        })}
+      </div>
     </section>
   )
 }
