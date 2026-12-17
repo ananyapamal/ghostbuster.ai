@@ -43,6 +43,11 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
   const [form, setForm] = useState(EMPTY)
   const [touch, setTouch] = useState(EMPTY_TOUCH)
   const [followUp, setFollowUp] = useState(true)
+  const [followUpDate, setFollowUpDate] = useState(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 3)
+    return isoDay(d)
+  })
   const [showGmail, setShowGmail] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -92,10 +97,8 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
       if (id != null && touch.enabled && touch.contactedAt) {
         await api.createOutreachLog({ contactId: id, contactedAt: touch.contactedAt, channel: touch.channel, note: touch.note.trim() })
       }
-      if (followUp) {
-        const due = new Date()
-        due.setDate(due.getDate() + 3)
-        await api.createReminder({ contactName: name, reason: "Send a quick thank-you note", customReason: "", dueDate: isoDay(due), done: false })
+      if (followUp && followUpDate) {
+        await api.createReminder({ contactName: name, reason: "Send a quick thank-you note", customReason: "", dueDate: followUpDate, done: false })
       }
       onDataChanged?.()
       if (id != null) openContact(id)
@@ -321,15 +324,24 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
                   <span className="text-label-sm font-label text-light-primary">Suggested next step</span>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-body-sm font-body text-light-on-surface">Send a quick thank-you note</span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">In 3 days</span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                      {followUp && followUpDate ? formatDate(followUpDate) : "Not scheduled"}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
-            <label className="flex items-start gap-2.5 rounded bg-light-surface-container-lowest border border-lavender-border p-3 cursor-pointer">
-              <input type="checkbox" checked={followUp} onChange={(e) => setFollowUp(e.target.checked)} className="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary" />
-              <span className="text-body-sm font-body text-light-on-surface">Also create a follow-up reminder in 3 days</span>
-            </label>
+            <div className="flex flex-col gap-2.5 rounded bg-light-surface-container-lowest border border-lavender-border p-3">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" checked={followUp} onChange={(e) => setFollowUp(e.target.checked)} className="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary" />
+                <span className="text-body-sm font-body text-light-on-surface">Also create a follow-up reminder</span>
+              </label>
+              {followUp && (
+                <div className="pl-7">
+                  <DatePicker min={isoDay()} value={followUpDate} onChange={setFollowUpDate} ariaLabel="Follow-up date" />
+                </div>
+              )}
+            </div>
 
             {duplicate && (
               <div role="alert" className="rounded border border-warning/40 bg-warning-container p-3 flex flex-col gap-2">

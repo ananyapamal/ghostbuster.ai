@@ -54,6 +54,7 @@ const EDIT_FIELDS = [
 export default function ContactProfilePage({ contactId, setPage, openCompose, onDataChanged }) {
   const [contact, setContact] = useState(undefined) // undefined = loading, null = not found
   const [logs, setLogs] = useState(null)
+  const [followUp, setFollowUp] = useState(null) // { reason, dueDate } while the panel is open
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [editing, setEditing] = useState(false)
@@ -200,19 +201,28 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     }
   }
 
-  async function createFollowUp() {
+  // "Create Follow-up" asks for the reason and the date (defaults: "Follow up", 3 days from today).
+  function openFollowUp() {
+    const due = new Date()
+    due.setDate(due.getDate() + 3)
+    setFollowUp((f) => (f ? null : { reason: "", dueDate: isoDay(due) }))
+  }
+
+  async function createFollowUp(e) {
+    e?.preventDefault()
+    if (!followUp?.dueDate) return
     setError("")
     try {
-      const due = new Date()
-      due.setDate(due.getDate() + 3)
+      const reason = followUp.reason.trim() || "Follow up"
       await api.createReminder({
         contactName: contact.name,
-        reason: "Follow up",
-        customReason: "",
-        dueDate: isoDay(due),
+        reason,
+        customReason: followUp.reason.trim(),
+        dueDate: followUp.dueDate,
         done: false,
       })
-      setNotice(`Follow-up reminder created for ${formatDate(isoDay(due))}.`)
+      setNotice(`Follow-up reminder created for ${formatDate(followUp.dueDate)}.`)
+      setFollowUp(null)
       onDataChanged?.()
     } catch (err) {
       setError(err.message || "Could not create the follow-up.")
@@ -358,7 +368,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
           <Button size="sm" variant="soft" icon="edit" onClick={editing ? () => setEditing(false) : startEdit}>
             {editing ? "Cancel edit" : "Edit"}
           </Button>
-          <Button size="sm" variant="secondary" icon="add_alert" iconClassName="text-light-primary" onClick={createFollowUp}>
+          <Button size="sm" variant="secondary" icon="add_alert" iconClassName="text-light-primary" aria-expanded={Boolean(followUp)} onClick={openFollowUp}>
             Create Follow-up
           </Button>
           <Button size="sm" variant="danger" icon="delete" onClick={() => setConfirmDelete(true)}>
@@ -366,6 +376,37 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
           </Button>
         </div>
       </section>
+
+      {followUp && (
+        <form
+          onSubmit={createFollowUp}
+          aria-label="Create follow-up reminder"
+          className="rounded-md bg-light-surface-container-lowest border border-lavender-border p-5 shadow-sm grid grid-cols-1 md:grid-cols-[1fr_240px_auto] gap-3 items-end"
+        >
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-md font-label text-light-on-surface">Reason</span>
+            <input
+              autoFocus
+              value={followUp.reason}
+              onChange={(e) => setFollowUp((f) => ({ ...f, reason: e.target.value }))}
+              placeholder={`e.g. Check in with ${contact.name.split(" ")[0]} about the referral`}
+              className={INPUT_CLASS}
+            />
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-label-md font-label text-light-on-surface">Remind me on</span>
+            <DatePicker min={isoDay()} value={followUp.dueDate} onChange={(v) => setFollowUp((f) => ({ ...f, dueDate: v }))} />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="tertiary" onClick={() => setFollowUp(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" icon="add_alert" disabled={!followUp.dueDate}>
+              Save reminder
+            </Button>
+          </div>
+        </form>
+      )}
 
       {notice && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-md border border-lavender-border bg-lavender-soft/60 px-4 py-3 text-body-sm font-body text-light-on-surface">
