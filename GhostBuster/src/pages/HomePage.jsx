@@ -270,7 +270,7 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                     {[
-                      ["Healthy", "bg-success", health.healthy, "Touched in the last 21 days"],
+                      ["Healthy", "bg-success", health.healthy, "Contacted in the last 21 days"],
                       ["Needs check-in", "bg-warning", health.check, "22 to 45 days since last touch"],
                       ["Cooling", "bg-light-error", health.cooling, "Over 45 days or never contacted"],
                     ].map(([label, dot, n, note]) => (
