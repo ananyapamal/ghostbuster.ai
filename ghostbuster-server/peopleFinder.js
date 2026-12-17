@@ -10,15 +10,24 @@ const MAX_PEOPLE = 8
 
 const clean = (v) => (typeof v === "string" ? v.trim().slice(0, MAX_FIELD) : "")
 
+const SOURCE_HINTS = {
+  team_pages: "company team, about, and engineering-blog pages",
+  speakers: "conference and meetup speaker lists and talk pages",
+  github: "GitHub profiles and open-source project pages",
+}
+
 function normalizeCriteria(body) {
+  const sources = Array.isArray(body?.sources) ? body.sources.filter((x) => SOURCE_HINTS[x]) : []
   const c = {
+    query: clean(body?.query),
+    sources,
     company: clean(body?.company),
     role: clean(body?.role),
     school: clean(body?.school),
     keywords: clean(body?.keywords),
     location: clean(body?.location),
   }
-  if (!c.company && !c.role && !c.keywords) return null
+  if (!c.query && !c.company && !c.role && !c.keywords) return null
   return c
 }
 
@@ -45,11 +54,13 @@ When you're done searching, reply with only this JSON (no markdown fence, no oth
 
 function buildUserMessage(c) {
   const parts = []
-  if (c.company) parts.push(`Company: ${c.company}`)
+  if (c.query) parts.push(`Who I'm looking for: ${c.query}`)
+  if (c.company) parts.push(`Company or domain: ${c.company}`)
   if (c.role) parts.push(`Role or team: ${c.role}`)
   if (c.school) parts.push(`Shared school / alumni connection: ${c.school}`)
   if (c.location) parts.push(`Location: ${c.location}`)
   if (c.keywords) parts.push(`Interests or keywords: ${c.keywords}`)
+  if (c.sources?.length) parts.push(`Search mainly: ${c.sources.map((x) => SOURCE_HINTS[x]).join("; ")}`)
   return `Find people I could reach out to.\n${parts.join("\n")}`
 }
 
@@ -166,7 +177,7 @@ function filterPeople(parsedPeople, searchUrls, existingContacts) {
 async function findPeople({ anthropic, model, store, uid, body }) {
   const criteria = normalizeCriteria(body)
   if (!criteria) {
-    const err = new Error("Enter a company, role, or keywords to search for.")
+    const err = new Error("Describe who you're looking for, or enter a company.")
     err.status = 400
     throw err
   }

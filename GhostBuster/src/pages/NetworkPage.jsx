@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
-import PeopleFinder from "../components/PeopleFinder"
+import WebPeopleFinder from "./WebPeopleFinder"
 import GmailContacts, { GMAIL_CONTACTS_RETURN_KEY } from "../components/GmailContacts"
 import { cx, Icon, Button, Avatar, Badge, formatDate, healthOf } from "./ui"
 import ContactAvatar from "./ContactAvatar"
@@ -114,7 +114,6 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
   const [company, setCompany] = useState("all")
   const [view, setView] = useState("company")
   const [showGmail, setShowGmail] = useState(gmailReturnPending)
-  const [showFinder, setShowFinder] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [industry, setIndustry] = useState("all")
   const [relType, setRelType] = useState("all")
@@ -217,7 +216,15 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
           <Button variant="secondary" icon="mail" iconClassName="text-light-primary" aria-pressed={showGmail} onClick={() => setShowGmail((v) => !v)}>
             Add from Gmail
           </Button>
-          <Button variant="soft" icon="travel_explore" aria-pressed={showFinder} onClick={() => setShowFinder((v) => !v)}>
+          <Button
+            variant="soft"
+            icon="travel_explore"
+            onClick={() => {
+              const el = document.getElementById("web-finder-section")
+              el?.scrollIntoView({ behavior: "smooth", block: "center" })
+              el?.querySelector("input")?.focus({ preventScroll: true })
+            }}
+          >
             Find people on web
           </Button>
           <Button variant="secondary" icon="upload_file" iconClassName="text-light-primary" onClick={() => setShowImport(true)}>
@@ -242,27 +249,7 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
         </section>
       )}
 
-      {showFinder && (
-        <section aria-labelledby="web-finder-heading" className="rounded-md bg-lavender-soft/45 border border-lavender-border p-5 shadow-sm flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded bg-light-surface-container-lowest border border-lavender-border text-light-primary flex items-center justify-center shrink-0">
-                <Icon name="travel_explore" size={18} />
-              </span>
-              <div className="flex flex-col">
-                <h2 id="web-finder-heading" className="text-title-md font-title text-light-on-surface">Find specific people on the web</h2>
-                <p className="text-body-sm font-body text-light-on-surface-variant">
-                  Search public web pages for people who fit, then add the ones you want to your network.
-                </p>
-              </div>
-            </div>
-            <button type="button" onClick={() => setShowFinder(false)} className="self-start sm:self-auto text-label-md font-label text-light-on-surface-variant hover:text-light-on-surface">
-              Close
-            </button>
-          </div>
-          <PeopleFinder onContactAdded={changed} />
-        </section>
-      )}
+      <WebPeopleFinder onContactAdded={changed} />
 
       <section aria-label="Search and filter contacts" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
