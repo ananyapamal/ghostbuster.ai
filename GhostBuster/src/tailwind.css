@@ -30,3 +30,13 @@
 [hidden] {
   display: none !important;
 }
+
+/* Older components (Compose, Gmail contacts, AI metrics) start hidden until a scroll-reveal observer
+   marks them visible. The redesigned shell has no observer, so show them as-is (the design keeps motion
+   quiet anyway). */
+.gb-scroll-reveal,
+.gb-reveal-block,
+.gb-reveal-line > span {
+  opacity: 1 !important;
+  transform: none !important;
+}
