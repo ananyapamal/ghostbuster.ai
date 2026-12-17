@@ -134,7 +134,7 @@ export default function Login({ error, onDemoLogin }) {
                       fontSize: 14,
                       padding: "1px 6px",
                       borderRadius: 6,
-                      background: "rgba(184,255,87,0.12)",
+                      background: "#F2EFFF",
                     }}
                   >
                     {REVIEWER_DEMO_CODE}

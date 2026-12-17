@@ -509,7 +509,7 @@ export default function ContactHub({
               <span style={{ fontFamily: font.mono, fontVariantNumeric: "tabular-nums" }}>{contacts.length}</span>
               {` contact${contacts.length !== 1 ? "s" : ""} in your network`}
               {pinnedCount > 0 && (
-                <span style={{ color: "rgba(255,201,107,0.75)" }}>
+                <span style={{ color: "var(--gb-warning)" }}>
                   {` · ${pinnedCount} pinned`}
                 </span>
               )}
@@ -531,7 +531,7 @@ export default function ContactHub({
         <>
           <ContentCard
             style={{
-              background: isAdding ? "rgba(184,255,87,0.06)" : "rgba(184,255,87,0.04)",
+              background: isAdding ? "var(--gb-lavender-soft)" : "var(--gb-bg-elevated)",
               border: isAdding ? "1px solid var(--gb-border-strong)" : "1px solid var(--gb-border-subtle)",
             }}
           >

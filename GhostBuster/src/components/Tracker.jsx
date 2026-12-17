@@ -10,7 +10,7 @@ const CHANNELS = ["Email", "LinkedIn", "In-person", "Call", "Other"]
 
 /** Visual encoding for the graphical timeline */
 const CHANNEL_TIMELINE = {
-  Email: { stroke: "var(--gb-accent)", glow: "rgba(157,206,92,0.35)", fill: "var(--gb-accent-soft)" },
+  Email: { stroke: "var(--gb-accent)", glow: "rgba(61,53,181,0.25)", fill: "var(--gb-accent-soft)" },
   LinkedIn: { stroke: "#6eb5ff", glow: "rgba(110,181,255,0.35)", fill: "rgba(110,181,255,0.1)" },
   "In-person": { stroke: "#c4a5ff", glow: "rgba(196,165,255,0.3)", fill: "rgba(196,165,255,0.08)" },
   Call: { stroke: "#5be4d8", glow: "rgba(91,228,216,0.32)", fill: "rgba(91,228,216,0.1)" },
@@ -276,8 +276,8 @@ function sortContactsForTracker(list, logs, sortBy) {
 function warmthStatus(daysSince) {
   if (daysSince === Infinity) return { key: "none", label: "No touch logged", color: "#6b7280", bg: "rgba(107,114,128,0.15)" }
   if (daysSince <= 21) return { key: "green", label: "Warm", color: "var(--gb-accent)", bg: "var(--gb-accent-soft)" }
-  if (daysSince <= 45) return { key: "yellow", label: "Check in soon", color: "var(--gb-warning)", bg: "rgba(255,201,107,0.12)" }
-  return { key: "red", label: "Overdue", color: "var(--gb-danger)", bg: "rgba(255,107,107,0.12)" }
+  if (daysSince <= 45) return { key: "yellow", label: "Check in soon", color: "var(--gb-warning)", bg: "var(--gb-warning-soft)" }
+  return { key: "red", label: "Overdue", color: "var(--gb-danger)", bg: "var(--gb-danger-soft)" }
 }
 
 function daysSince(ms) {
@@ -593,7 +593,7 @@ export default function Tracker() {
       <div className="gb-legend-grid gb-reveal-stagger">
         {[
           { c: "var(--gb-accent)", label: "Warm", detail: "Last touch within 21 days" },
-          { c: "#ffc96b", label: "Check in soon", detail: "22–45 days since last touch" },
+          { c: "var(--gb-warning)", label: "Check in soon", detail: "22–45 days since last touch" },
           { c: "var(--gb-danger)", label: "Overdue", detail: "More than 45 days since last touch" },
           { c: "#6b7280", label: "No touch logged", detail: "No outreach recorded yet" },
         ].map((x) => (

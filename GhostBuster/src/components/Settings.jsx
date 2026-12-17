@@ -201,8 +201,8 @@ export default function Settings({
       </CardTitle>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         {[
-          { id: "dark", label: "Dark", preview: { bg: "#45454c", text: "#ececee", accent: "#9dce5c" } },
-          { id: "light", label: "Light", preview: { bg: "#ffffff", text: "#181b22", accent: "#4d8c18" } },
+          { id: "dark", label: "Dark", preview: { bg: "#131520", text: "#ECEDF4", accent: "#C3C0FF" } },
+          { id: "light", label: "Light", preview: { bg: "#FAF9F6", text: "#161B2E", accent: "#3D35B5" } },
         ].map(({ id, label, preview }) => {
           const active = colorScheme === id
           return (
@@ -232,7 +232,7 @@ export default function Settings({
                     height: 14,
                     borderRadius: "50%",
                     border: `2px solid ${preview.accent}`,
-                    background: id === "light" ? "#f4f9ef" : "rgba(157,206,92,0.14)",
+                    background: id === "light" ? "#F2EFFF" : "#2A2758",
                     flexShrink: 0,
                   }}
                 />
@@ -304,7 +304,7 @@ export default function Settings({
               style={{
                 fontSize: 12,
                 fontFamily: font.mono,
-                color: googleStatus.connected ? "rgba(184,255,87,0.8)" : "rgba(255,201,107,0.85)",
+                color: googleStatus.connected ? "var(--gb-success)" : "var(--gb-warning)",
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
               }}
@@ -327,7 +327,7 @@ export default function Settings({
   )
 
   const remindersSection = (
-    <section {...sectionCard("rgba(255,201,107,0.18)", embedded)}>
+    <section {...sectionCard("var(--gb-warning)", embedded)}>
       <CardTitle helper="Suggested follow-ups are generated automatically from contact warmth and your résumé date. Default behavior when you add your own reminder on the Reminders page.">
         Reminders & calendar
       </CardTitle>
@@ -507,7 +507,7 @@ export default function Settings({
 
   const privacySection = (
     <section
-      {...sectionCard("rgba(255,107,107,0.28)", embedded)}
+      {...sectionCard("var(--gb-danger)", embedded)}
       style={{
         marginBottom: embedded ? 0 : 24,
       }}

@@ -847,7 +847,7 @@ button:focus-visible {
   position: absolute;
   inset: -20% -10% auto;
   height: 60%;
-  background: radial-gradient(circle at 30% 40%, rgba(var(--story-hue, 157, 206, 92), 0.14), transparent 65%);
+  background: radial-gradient(circle at 30% 40%, rgba(var(--story-hue, 61, 53, 181), 0.1), transparent 65%);
   pointer-events: none;
   z-index: 0;
 }
@@ -862,7 +862,7 @@ button:focus-visible {
     transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.45s ease;
   background: color-mix(in srgb, var(--gb-bg-elevated) 82%, transparent);
-  border: 1px solid color-mix(in srgb, rgba(var(--story-hue, 200, 255, 90), 0.35) 40%, var(--gb-border));
+  border: 1px solid color-mix(in srgb, rgba(var(--story-hue, 61, 53, 181), 0.35) 40%, var(--gb-border));
   box-shadow: var(--gb-shadow-panel);
   backdrop-filter: blur(12px);
 }
@@ -906,7 +906,7 @@ button:focus-visible {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(var(--story-hue, 200, 255, 90), 0.85);
+  color: rgba(var(--story-hue, 61, 53, 181), 0.85);
 }
 
 .gb-success-reel__sample-tag {

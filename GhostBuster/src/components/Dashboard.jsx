@@ -57,8 +57,8 @@ function daysSinceLastTouch(contact) {
 function warmthPill(days) {
   if (days === Infinity) return { label: "No touch yet", fg: "#9ca3af", bg: "rgba(156,163,175,0.15)" }
   if (days <= 21) return { label: "Warm", fg: "var(--gb-accent)", bg: "var(--gb-accent-soft)" }
-  if (days <= 45) return { label: "Check in", fg: "var(--gb-warning)", bg: "rgba(255,201,107,0.12)" }
-  return { label: "Overdue", fg: "var(--gb-danger)", bg: "rgba(255,107,107,0.12)" }
+  if (days <= 45) return { label: "Check in", fg: "var(--gb-warning)", bg: "var(--gb-warning-soft)" }
+  return { label: "Overdue", fg: "var(--gb-danger)", bg: "var(--gb-danger-soft)" }
 }
 
 function contactRecencyMs(c) {

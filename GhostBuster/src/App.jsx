@@ -271,9 +271,9 @@ export default function App() {
           role="note"
           style={{
             padding: "8px clamp(16px, 3vw, 40px)",
-            background: "rgba(255,201,107,0.12)",
-            borderBottom: "1px solid rgba(255,201,107,0.28)",
-            color: "var(--gb-text-muted)",
+            background: "var(--gb-warning-soft)",
+            borderBottom: "1px solid var(--gb-border)",
+            color: "var(--gb-warning)",
             fontSize: 13,
             fontFamily: font.body,
           }}
@@ -286,12 +286,21 @@ export default function App() {
       <div className="gb-app-content">
         <header className="gb-header gb-header--cinema">
           <div className="gb-header-bar">
-            <div className="gb-brand-lockup" aria-label="GhostBuster home">
+            <button
+              type="button"
+              className="gb-brand-lockup"
+              aria-label="GhostBuster home"
+              title="Home"
+              onClick={() => {
+                setComposeOpen(false)
+                setPage("dashboard")
+              }}
+            >
               <span className="gb-brand-ring">
                 <GhostBusterLogo size={HEADER_LOGO_SIZE} />
               </span>
               <BrandName variant="header" />
-            </div>
+            </button>
 
             <nav className="gb-nav-rail" role="tablist" aria-label="Main navigation">
               {NAV.map((n) => {

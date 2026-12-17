@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { font } from "../theme"
 
-const COLORS = ["#b8ff57", "#5be4d8", "#ffc96b", "#ff6b9d", "#b482ff", "#ffffff"]
+const COLORS = ["#3D35B5", "#8B89D2", "#E2DFFF", "#1F7A53", "#9A5B13", "#C3C0FF"]
 
 function makePieces(count) {
   return Array.from({ length: count }, (_, i) => {

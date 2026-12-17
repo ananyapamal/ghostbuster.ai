@@ -545,7 +545,7 @@ export default function MessageComposer({
             )}
 
             {exampleNotice && (
-              <p style={{ fontSize: 12, color: "rgba(255,201,107,0.9)", margin: "0 0 8px 0", lineHeight: 1.45, fontFamily: font.body }}>
+              <p style={{ fontSize: 12, color: "var(--gb-warning)", margin: "0 0 8px 0", lineHeight: 1.45, fontFamily: font.body }}>
                 {exampleNotice}
               </p>
             )}
@@ -597,8 +597,8 @@ export default function MessageComposer({
                   {gmailNotice && (
                     <div style={{
                       marginBottom: 12, padding: "10px 12px", borderRadius: 8, fontSize: 13, lineHeight: 1.5,
-                      background: gmailNotice.type === "success" ? "rgba(184,255,87,0.08)" : "rgba(255,107,107,0.08)",
-                      border: `1px solid ${gmailNotice.type === "success" ? "var(--gb-border-subtle)" : "rgba(255,107,107,0.25)"}`,
+                      background: gmailNotice.type === "success" ? "var(--gb-success-soft)" : "var(--gb-danger-soft)",
+                      border: `1px solid ${gmailNotice.type === "success" ? "var(--gb-border-subtle)" : "var(--gb-danger)"}`,
                       color: gmailNotice.type === "success" ? "var(--gb-accent)" : "var(--gb-danger)",
                     }}>
                       {gmailNotice.text}

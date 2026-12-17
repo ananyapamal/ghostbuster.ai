@@ -35,10 +35,10 @@ const ARCHIVE_PREVIEW_LIMIT = 3
 
 const SUGGESTION_TYPES = {
   reword: { label: "Reword", color: "#5be4d8", bg: "rgba(91,228,216,0.12)" },
-  replace: { label: "Replace activity", color: "var(--gb-warning)", bg: "rgba(255,201,107,0.12)" },
+  replace: { label: "Replace activity", color: "var(--gb-warning)", bg: "var(--gb-warning-soft)" },
   add_metrics: { label: "Add data", color: "var(--gb-accent)", bg: "var(--gb-accent-soft)" },
   add: { label: "Add", color: "#b482ff", bg: "rgba(180,130,255,0.12)" },
-  remove: { label: "Remove", color: "var(--gb-danger)", bg: "rgba(255,107,107,0.12)" },
+  remove: { label: "Remove", color: "var(--gb-danger)", bg: "var(--gb-danger-soft)" },
   highlight: { label: "Highlight", color: "var(--gb-text)", bg: "var(--gb-border-strong)" },
 }
 
@@ -899,7 +899,7 @@ export default function Updates({ setPage, setComposePrefill }) {
                   style={{
                     borderRadius: 12,
                     border: "1px solid var(--gb-border-subtle)",
-                    background: "rgba(184,255,87,0.03)",
+                    background: "var(--gb-lavender-soft)",
                     padding: "16px 18px",
                   }}
                 >
@@ -1577,7 +1577,7 @@ export default function Updates({ setPage, setComposePrefill }) {
               width: "min(680px, 100%)",
               maxHeight: "min(90vh, 760px)",
               background: "var(--gb-bg-elevated)",
-              border: "1px solid rgba(255,201,107,0.35)",
+              border: "1px solid var(--gb-warning)",
               borderRadius: 18,
               boxShadow: "0 24px 80px rgba(0,0,0,0.55)",
               display: "flex",
@@ -1646,8 +1646,8 @@ export default function Updates({ setPage, setComposePrefill }) {
                   style={{
                     padding: "16px 18px",
                     borderRadius: 12,
-                    background: "rgba(255,201,107,0.06)",
-                    border: "1px solid rgba(255,201,107,0.2)",
+                    background: "var(--gb-warning-soft)",
+                    border: "1px solid var(--gb-warning)",
                     fontSize: 14,
                     color: "var(--gb-text-subtle)",
                     lineHeight: 1.55,
@@ -1679,7 +1679,7 @@ export default function Updates({ setPage, setComposePrefill }) {
                     style={{
                       marginTop: 10,
                       fontSize: 13,
-                      color: "rgba(184,255,87,0.85)",
+                      color: "var(--gb-accent)",
                       lineHeight: 1.5,
                     }}
                   >
@@ -1716,7 +1716,7 @@ export default function Updates({ setPage, setComposePrefill }) {
                             style={{
                               fontSize: 11,
                               fontFamily: font.mono,
-                              color: "rgba(255,201,107,0.75)",
+                              color: "var(--gb-warning)",
                               marginBottom: 8,
                             }}
                           >

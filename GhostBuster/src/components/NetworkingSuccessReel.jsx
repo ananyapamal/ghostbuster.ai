@@ -62,7 +62,7 @@ export default function NetworkingSuccessReel({
           <article
             key={s.id}
             className={`gb-success-reel__slide${i === index ? " gb-success-reel__slide--active" : ""}`}
-            style={{ "--story-hue": s.hue || "200, 255, 90" }}
+            style={{ "--story-hue": s.hue || "61, 53, 181" }}
           >
             <div className="gb-success-reel__slide-glow" />
             <div className="gb-success-reel__slide-inner">

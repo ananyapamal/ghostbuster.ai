@@ -88,49 +88,50 @@ function urgencyRank(urgency) {
 }
 
 export function getReminderUrgencyStyle(urgency) {
+  // Status colors are reserved for follow-up health: rose overdue, amber due, indigo upcoming.
   switch (urgency) {
     case "overdue":
       return {
         label: "Overdue",
         color: "var(--gb-danger)",
-        bg: "rgba(255,107,107,0.16)",
-        border: "rgba(255,107,107,0.7)",
-        cardBg: "rgba(255,107,107,0.07)",
-        shadow: "0 0 0 1px rgba(255,107,107,0.2), 0 8px 28px rgba(255,107,107,0.12)",
+        bg: "var(--gb-danger-soft)",
+        border: "var(--gb-danger)",
+        cardBg: "var(--gb-bg-elevated)",
+        shadow: "none",
       }
     case "today":
       return {
         label: "Due today",
-        color: "#ffc96b",
-        bg: "rgba(255,201,107,0.14)",
-        border: "rgba(255,201,107,0.55)",
-        cardBg: "rgba(255,201,107,0.05)",
-        shadow: "0 0 0 1px rgba(255,201,107,0.15)",
+        color: "var(--gb-warning)",
+        bg: "var(--gb-warning-soft)",
+        border: "var(--gb-warning)",
+        cardBg: "var(--gb-bg-elevated)",
+        shadow: "none",
       }
     case "soon":
       return {
         label: "Due soon",
-        color: "#ffb347",
-        bg: "rgba(255,179,71,0.12)",
-        border: "rgba(255,179,71,0.4)",
-        cardBg: "rgba(255,179,71,0.04)",
+        color: "var(--gb-warning)",
+        bg: "var(--gb-warning-soft)",
+        border: "var(--gb-border)",
+        cardBg: "var(--gb-bg-elevated)",
         shadow: "none",
       }
     case "upcoming":
       return {
         label: "Upcoming",
-        color: "#5be4d8",
-        bg: "rgba(91,228,216,0.1)",
-        border: "rgba(91,228,216,0.28)",
+        color: "var(--gb-accent)",
+        bg: "var(--gb-lavender-soft)",
+        border: "var(--gb-lavender-border)",
         cardBg: "var(--gb-bg-elevated)",
         shadow: "none",
       }
     default:
       return {
         label: "Done",
-        color: "#9ca3af",
-        bg: "rgba(156,163,175,0.1)",
-        border: "var(--gb-surface-active)",
+        color: "var(--gb-text-faint)",
+        bg: "var(--gb-surface-muted)",
+        border: "var(--gb-border)",
         cardBg: "var(--gb-bg-elevated)",
         shadow: "none",
       }

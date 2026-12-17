@@ -18,7 +18,7 @@ export const DEFAULT_PREFERENCES = {
   defaultSyncToCalendar: true,
   defaultComposeTone: COMPOSE_TONES[0],
   prefillBackgroundFromGoals: false,
-  colorScheme: "dark",
+  colorScheme: "light",
 }
 
 export function readPreferences() {

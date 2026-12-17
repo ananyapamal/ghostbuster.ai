@@ -16,7 +16,7 @@ export const NETWORKING_SUCCESS_STORIES = [
     detail: "Log the recruiter the same day, send a specific thank-you, and set a reminder before the thread goes cold.",
     outcome: "Example result",
     company: "Interview or offer",
-    hue: "120, 255, 90",
+    hue: "61, 53, 181",
   },
   {
     id: "pattern-referral",
@@ -26,7 +26,7 @@ export const NETWORKING_SUCCESS_STORIES = [
     detail: "Ask for a mutual intro instead of a cold apply, and track each touch in Tracker.",
     outcome: "Example result",
     company: "Pipeline or offer",
-    hue: "100, 220, 255",
+    hue: "88, 87, 155",
   },
   {
     id: "pattern-coffee",
@@ -36,7 +36,7 @@ export const NETWORKING_SUCCESS_STORIES = [
     detail: "Turn short calls into steady check-ins—light updates, not only big asks.",
     outcome: "Example result",
     company: "Internship or return offer",
-    hue: "200, 255, 90",
+    hue: "139, 137, 210",
   },
   {
     id: "pattern-mentor",
@@ -46,6 +46,6 @@ export const NETWORKING_SUCCESS_STORIES = [
     detail: "Keep mentors from info sessions warm with logged outreach across semesters.",
     outcome: "Example result",
     company: "Full-time or new role",
-    hue: "255, 200, 120",
+    hue: "61, 53, 181",
   },
 ]
