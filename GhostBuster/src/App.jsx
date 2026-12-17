@@ -31,6 +31,8 @@ import AddContactPage from "./pages/AddContactPage"
 import FollowUpsPage from "./pages/FollowUpsPage"
 import AssistantPage from "./pages/AssistantPage"
 import SettingsPage from "./pages/SettingsPage"
+import ConversationsPage from "./pages/ConversationsPage"
+import OpportunityRadarPage from "./pages/OpportunityRadarPage"
 import { Icon } from "./pages/ui"
 
 function localDateString() {
@@ -267,12 +269,17 @@ export default function App() {
   useEffect(() => {
     if (!authUser) return
     let cancelled = false
-    Promise.all([api.getContacts().catch(() => null), api.getReminders().catch(() => null)]).then(([c, r]) => {
+    Promise.all([
+      api.getContacts().catch(() => null),
+      api.getReminders().catch(() => null),
+      (api.getRadar ? api.getRadar() : Promise.resolve(null)).catch(() => null),
+    ]).then(([c, r, radar]) => {
       if (cancelled) return
       const today = localDateString()
       setCounts({
         contacts: c?.contacts?.length || 0,
         followUps: (r?.reminders || []).filter((x) => !x.done && x.dueDate && x.dueDate <= today).length,
+        radar: (radar?.signals || []).filter((x) => !x.dismissed && !x.approved).length,
       })
     })
     return () => {
@@ -366,6 +373,8 @@ export default function App() {
         {page === "addContact" && <AddContactPage {...pageProps} />}
         {page === "reminders" && <FollowUpsPage {...pageProps} />}
         {page === "assistant" && <AssistantPage {...pageProps} />}
+        {page === "conversations" && <ConversationsPage {...pageProps} />}
+        {page === "radar" && <OpportunityRadarPage {...pageProps} />}
         {page === "settings" && (
           <SettingsPage {...pageProps} onLogout={handleLogout} onAccountDeleted={handleAccountDeleted} />
         )}

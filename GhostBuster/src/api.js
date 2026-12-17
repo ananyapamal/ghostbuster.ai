@@ -204,6 +204,21 @@ export const api = {
   undoGmailContactImport: () => request("/api/gmail/contact-import/undo", { method: "POST", body: "{}" }),
   syncReminderToCalendar: (id) =>
     request(`/api/reminders/${id}/sync-calendar`, { method: "POST", body: JSON.stringify({}) }),
+  // —— Contact enrichment (routes/contactMemory.js, routes/contactImport.js) ——
+  /** AI relationship memory for one contact: { memory: {currentFocus, bestWayToConnect, sharedNetwork, synthesizedAt}, interests } */
+  generateContactMemory: (id) => request(`/api/contacts/${id}/memory`, { method: "POST", body: "{}" }),
+  /** Bulk import parsed rows: body { contacts: [{name,email,company,role,...}] } -> { created, skipped } */
+  importContacts: (contacts) => request("/api/contacts/import", { method: "POST", body: JSON.stringify({ contacts }) }),
+  // —— Opportunity Radar (routes/radar.js) ——
+  /** { signals: [{id,type,title,subtitle,why,suggestion,contactIds,tag,approved,dismissed,createdAt}], refreshedAt } */
+  getRadar: () => request("/api/radar"),
+  refreshRadar: () => request("/api/radar/refresh", { method: "POST", body: "{}" }),
+  updateRadarSignal: (id, body) => request(`/api/radar/${id}`, { method: "PATCH", body: JSON.stringify(body || {}) }),
+  // —— Promises made & received (routes/promises.js) ——
+  /** { promises: [{id,direction:'made'|'received',text,contactId,contactName,dueHint,sourceLogId,done,createdAt}], refreshedAt } */
+  getPromises: () => request("/api/promises"),
+  refreshPromises: () => request("/api/promises/refresh", { method: "POST", body: "{}" }),
+  updatePromise: (id, body) => request(`/api/promises/${id}`, { method: "PATCH", body: JSON.stringify(body || {}) }),
   ask: (question, history) =>
     request("/api/ask", { method: "POST", body: JSON.stringify({ question, history }) }),
 }

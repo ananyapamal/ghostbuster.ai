@@ -2246,6 +2246,20 @@ async function start() {
     }
   })
 
+  // Feature route modules (routes/*.js): Opportunity Radar, contact memory, conversations, promises, …
+  require("./routes").register(app, {
+    store: new Proxy({}, { get: (_t, k) => store[k] }), // follows the active store if it falls back to files
+    anthropic,
+    CLAUDE_MODEL,
+    userId,
+    markUserDataChanged,
+    getDb,
+    useMongo: () => USE_MONGO,
+    AI_ROUTES,
+    formatAnthropicError,
+    extractAssistantText,
+  })
+
   // â€”â€” People Finder (suggests people to contact from the public web; LinkedIn excluded) â€”â€”
   app.post("/api/people/find", async (req, res) => {
     if (!anthropic) {

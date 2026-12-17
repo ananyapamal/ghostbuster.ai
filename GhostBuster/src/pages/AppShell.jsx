@@ -10,7 +10,9 @@ import GhostBusterLogo from "../components/GhostBusterLogo"
 export const NAV_ITEMS = [
   { id: "dashboard", label: "Home", icon: "home" },
   { id: "contacts", label: "Contacts", icon: "group", countKey: "contacts" },
+  { id: "conversations", label: "Conversations", icon: "forum" },
   { id: "assistant", label: "AI Assistant", icon: "auto_awesome" },
+  { id: "radar", label: "Opportunity Radar", icon: "radar", countKey: "radar", badge: true },
   { id: "reminders", label: "Follow-ups", icon: "schedule", countKey: "followUps", warn: true },
 ]
 
@@ -114,7 +116,9 @@ export default function AppShell({
                     <span className="font-label text-label-lg">{item.label}</span>
                   </span>
                   {count != null && count > 0 && (
-                    item.warn ? (
+                    item.badge ? (
+                      <CountBadge>{count}</CountBadge>
+                    ) : item.warn ? (
                       <span className="font-label text-label-sm text-warning tabular-nums">{count}</span>
                     ) : (
                       <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">{count}</span>
