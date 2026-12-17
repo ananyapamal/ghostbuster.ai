@@ -62,6 +62,14 @@ export default function App() {
     setPageState(next)
   }
 
+  function openComposeForContact(contact) {
+    if (contact?.id != null) {
+      setComposePrefill({ contactId: contact.id })
+    }
+    setComposeOpen(true)
+    setPageState("contacts")
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const auth = params.get("auth")
@@ -344,7 +352,7 @@ export default function App() {
             paddingBottom: 80,
           }}
         >
-          {page === "dashboard" && <Dashboard setPage={setPage} />}
+          {page === "dashboard" && <Dashboard setPage={setPage} onComposeContact={openComposeForContact} />}
           {page === "notifications" && <Notifications setPage={setPage} />}
           {page === "contacts" && (
             <ContactHub

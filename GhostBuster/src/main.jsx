@@ -9,6 +9,7 @@ import "./premium-ui.css"
 import "./spacex-ui.css"
 import "./site-ui.css"
 import "./light-ui.css"
+import "./cadence-home.css"
 import { initAutofillBridge } from "./autofillBridge"
 
 applyTheme(readPreferences().colorScheme)
