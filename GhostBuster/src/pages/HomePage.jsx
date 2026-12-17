@@ -223,7 +223,7 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
       </section>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        <div className={cx("flex flex-col gap-8", cooling.length > 0 ? "xl:col-span-8" : "xl:col-span-12")}>
+        <div className="flex flex-col gap-8 xl:col-span-8">
           {loading ? (
             <Skeleton className="h-[200px]" />
           ) : (
@@ -420,11 +420,15 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
           </section>
         </div>
 
-        {!loading && (radarSignals.length > 0 || cooling.length > 0) && (
-          <div className="xl:col-span-4 flex flex-col gap-8">
-            {radarSignals.length > 0 ? (
-              <RadarHomeCard signals={radarSignals} busyId={radar.busyId} onAct={radar.act} setPage={setPage} />
-            ) : (
+        <div className="xl:col-span-4 flex flex-col gap-8">
+          <RadarHomeCard
+            signals={radarSignals}
+            busyId={radar.busyId}
+            onAct={radar.act}
+            setPage={setPage}
+            loading={!radar.loaded}
+          />
+          {!loading && cooling.length > 0 && (
             <section
               aria-labelledby="attention-heading"
               className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4"
@@ -480,9 +484,8 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
                 ))}
               </div>
             </section>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </>
   )
