@@ -1,3 +1,4 @@
+import { INDUSTRIES, RELATIONSHIP_TYPES } from "./AddContactPage"
 import { TouchpointSparkline } from "./ContactTracker"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
@@ -159,8 +160,9 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
     for (const c of all) for (const v of [].concat(get(c) || [])) if (String(v).trim()) set.add(String(v).trim())
     return [...set].sort((a, b) => a.localeCompare(b))
   }
-  const industries = useMemo(() => optionsOf((c) => c.industry), [all])
-  const relTypes = useMemo(() => optionsOf((c) => c.relationshipType), [all])
+  // Always offer the standard lists, plus any custom values already on contacts.
+  const industries = useMemo(() => [...new Set([...INDUSTRIES, ...optionsOf((c) => c.industry)])], [all])
+  const relTypes = useMemo(() => [...new Set([...RELATIONSHIP_TYPES, ...optionsOf((c) => c.relationshipType)])], [all])
   const tagOptions = useMemo(() => optionsOf((c) => c.tags), [all])
 
   const visible = useMemo(() => {
@@ -283,9 +285,7 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {industries.length > 0 && (
-            <FilterSelect label="Industry" value={industry} onChange={setIndustry} allLabel="All industries" options={industries} />
-          )}
+          <FilterSelect label="Industry" value={industry} onChange={setIndustry} allLabel="All industries" options={industries} />
           <label className="flex flex-col gap-1">
             <span className="text-label-sm font-label text-light-on-surface-variant">Company</span>
             <select value={company} onChange={(e) => setCompany(e.target.value)} className={FILTER_SELECT}>
@@ -298,10 +298,8 @@ export default function NetworkPage({ setPage, openContact, searchQuery, onDataC
               {hasNoCompany && <option value={NO_COMPANY}>No company listed</option>}
             </select>
           </label>
-          {relTypes.length > 0 && (
-            <FilterSelect label="Relationship type" value={relType} onChange={setRelType} allLabel="All relationship types" options={relTypes} />
-          )}
-          {tagOptions.length > 0 && <FilterSelect label="Tags" value={tag} onChange={setTag} allLabel="All tags" options={tagOptions} />}
+          <FilterSelect label="Relationship type" value={relType} onChange={setRelType} allLabel="All relationship types" options={relTypes} />
+          <FilterSelect label="Tags" value={tag} onChange={setTag} allLabel={tagOptions.length ? "All tags" : "No tags yet"} options={tagOptions} />
         </div>
         <div className="flex items-center justify-between gap-3 pt-2 border-t border-light-outline-variant">
           <p className="text-body-sm font-body text-light-on-surface-variant tabular-nums" aria-live="polite">

@@ -9,7 +9,7 @@ import GhostBusterLogo from "../components/GhostBusterLogo"
 
 export const NAV_ITEMS = [
   { id: "dashboard", label: "Home", icon: "home" },
-  { id: "contacts", label: "Contacts", icon: "group", countKey: "contacts" },
+  { id: "contacts", label: "My Network", icon: "group", countKey: "contacts" },
   { id: "conversations", label: "Touchpoints", icon: "forum" },
   { id: "assistant", label: "AI Assistant", icon: "auto_awesome" },
   { id: "radar", label: "Opportunity Radar", icon: "radar", countKey: "radar", badge: true },
