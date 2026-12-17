@@ -1,3 +1,4 @@
+import DatePicker from "./DatePicker"
 import React, { useState } from "react"
 import { api } from "../api"
 import GmailContacts from "../components/GmailContacts"
@@ -250,7 +251,7 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
                   </label>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-label-md font-label text-light-on-surface">When you met</span>
-                    <input type="date" required max={isoDay()} value={touch.contactedAt} onChange={setT("contactedAt")} className={INPUT_CLASS + " tabular-nums"} />
+                    <DatePicker max={isoDay()} value={touch.contactedAt} onChange={(v) => setT("contactedAt")({ target: { value: v } })} />
                   </label>
                 </div>
                 <label className="flex flex-col gap-1.5">

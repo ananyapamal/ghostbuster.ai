@@ -1,3 +1,4 @@
+import DatePicker from "./DatePicker"
 import { TouchpointTracker } from "./ContactTracker"
 import AudioRecorder from "./AudioRecorder"
 import React, { useEffect, useMemo, useState } from "react"
@@ -683,14 +684,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-label-sm font-label text-light-on-surface-variant">Date</span>
-                  <input
-                    type="date"
-                    required
-                    max={isoDay()}
-                    value={note.contactedAt}
-                    onChange={(e) => setNote((n) => ({ ...n, contactedAt: e.target.value }))}
-                    className={cx(SMALL_INPUT, "tabular-nums")}
-                  />
+                  <DatePicker max={isoDay()} value={note.contactedAt} onChange={(v) => setNote((n) => ({ ...n, contactedAt: v }))} />
                 </label>
               </div>
               <textarea

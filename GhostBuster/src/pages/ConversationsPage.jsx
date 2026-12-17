@@ -1,3 +1,4 @@
+import DatePicker from "./DatePicker"
 import AudioRecorder from "./AudioRecorder"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
@@ -192,12 +193,11 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
             </select>
           </Field>
           <Field label="Date" htmlFor="cv-date">
-            <input
+            <DatePicker
               id="cv-date"
-              type="date"
-              className={INPUT_CLASS}
+              max={new Date().toLocaleDateString("en-CA")}
               value={form.contactedAt}
-              onChange={(e) => setForm({ ...form, contactedAt: e.target.value })}
+              onChange={(v) => setForm((f) => ({ ...f, contactedAt: v }))}
             />
           </Field>
           <Field label="Note" htmlFor="cv-note" className="md:col-span-3">
