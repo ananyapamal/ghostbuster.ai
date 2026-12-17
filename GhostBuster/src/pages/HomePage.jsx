@@ -168,11 +168,11 @@ export default function HomePage({ setPage, openContact, openCompose, user, onDa
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => setPage?.("contacts")}
+            onClick={() => setPage?.("conversations")}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label transition-colors duration-state-change ease-state-change hover:bg-lavender-soft hover:border-lavender-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
           >
             <Icon name="edit_note" size={18} className="text-light-primary" />
-            <span className="text-label-lg font-label">Log conversation</span>
+            <span className="text-label-lg font-label">Log touchpoint</span>
           </button>
         </div>
       </section>

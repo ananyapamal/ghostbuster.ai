@@ -1,3 +1,4 @@
+import AudioRecorder from "./AudioRecorder"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import { cx, Icon, Button, Avatar, Chip, EmptyNote, Field, PageHeader, INPUT_CLASS, SELECT_CLASS, parseDay } from "./ui"
@@ -53,7 +54,7 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
   async function load() {
     const [l, c] = await Promise.allSettled([api.getOutreachLogs(), api.getContacts()])
     if (l.status === "fulfilled") setLogs(l.value?.logs || [])
-    else setError("Could not load your conversations. Try refreshing.")
+    else setError("Could not load your touchpoints. Try refreshing.")
     if (c.status === "fulfilled") setContacts(c.value?.contacts || [])
     setLoading(false)
   }
@@ -115,29 +116,29 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
       await load()
       onDataChanged?.()
     } catch (err) {
-      setError(err.message || "Could not log that conversation.")
+      setError(err.message || "Could not log that touchpoint.")
     } finally {
       setSaving(false)
     }
   }
 
   async function remove(log) {
-    if (!window.confirm("Delete this conversation from your history?")) return
+    if (!window.confirm("Delete this touchpoint from your history?")) return
     setBusyId(log.id)
     try {
       await api.deleteOutreachLog(log.id)
       setLogs((list) => list.filter((l) => l.id !== log.id))
       onDataChanged?.()
     } catch (err) {
-      setError(err.message || "Could not delete that conversation.")
+      setError(err.message || "Could not delete that touchpoint.")
     } finally {
       setBusyId(null)
     }
   }
 
   const kicker = loading
-    ? "Loading conversations"
-    : `${logs.length} ${logs.length === 1 ? "conversation" : "conversations"} • ${peopleCount} ${
+    ? "Loading touchpoints"
+    : `${logs.length} ${logs.length === 1 ? "touchpoint" : "touchpoints"} • ${peopleCount} ${
         peopleCount === 1 ? "person" : "people"
       } • ${last30} in the last 30 days`
 
@@ -146,11 +147,11 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
       <PageHeader
         kicker={kicker}
         kickerIcon="forum"
-        title="Conversations"
+        title="Touchpoints"
         subtitle="Every coffee chat, call, and message you have logged, in one place."
         actions={
           <Button icon="add_comment" onClick={() => setShowForm((v) => !v)} aria-expanded={showForm}>
-            Log conversation
+            Log touchpoint
           </Button>
         }
       />
@@ -208,13 +209,17 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
               value={form.note}
               onChange={(e) => setForm({ ...form, note: e.target.value })}
             />
+            <AudioRecorder
+              className="mt-2"
+              onTranscript={(text) => setForm((f) => ({ ...f, note: f.note ? `${f.note.trimEnd()} ${text}` : text }))}
+            />
           </Field>
           <div className="md:col-span-3 flex justify-end gap-2">
             <Button variant="tertiary" onClick={() => setShowForm(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Save conversation"}
+              {saving ? "Saving..." : "Save touchpoint"}
             </Button>
           </div>
         </form>
@@ -263,17 +268,17 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
         </div>
       ) : logs.length === 0 ? (
         <EmptyNote icon="forum">
-          No conversations yet. Log a coffee chat, call, or message to start building your history.
+          No touchpoints yet. Log a coffee chat, call, or message to start building your history.
         </EmptyNote>
       ) : groups.length === 0 ? (
-        <EmptyNote icon="search_off">No conversations match this filter.</EmptyNote>
+        <EmptyNote icon="search_off">No touchpoints match this filter.</EmptyNote>
       ) : (
         groups.map((g) => (
           <section key={g.label} className="flex flex-col gap-3" aria-label={g.label}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-headline text-headline-sm text-light-on-surface">{g.label}</h2>
               <span className="text-label-sm font-label text-light-on-surface-variant">
-                {g.items.length} {g.items.length === 1 ? "conversation" : "conversations"}
+                {g.items.length} {g.items.length === 1 ? "touchpoint" : "touchpoints"}
               </span>
             </div>
             <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-sm divide-y divide-light-outline-variant">
@@ -313,8 +318,8 @@ export default function ConversationsPage({ openContact, onDataChanged }) {
                         </span>
                         <button
                           type="button"
-                          aria-label="Delete conversation"
-                          title="Delete conversation"
+                          aria-label="Delete touchpoint"
+                          title="Delete touchpoint"
                           disabled={busyId === l.id}
                           onClick={() => remove(l)}
                           className="p-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-error transition-colors duration-state-change disabled:opacity-50"

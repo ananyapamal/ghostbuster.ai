@@ -1,3 +1,4 @@
+import AudioRecorder from "./AudioRecorder"
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import { cx, Icon, Button, Avatar, Badge, Field, INPUT_CLASS, EmptyNote, LavenderPanel, parseDay, daysSince, formatDate, healthOf } from "./ui"
@@ -689,6 +690,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
                 placeholder="What did you talk about? Add key takeaways or commitments..."
                 className="w-full rounded bg-light-surface-container-lowest border border-light-outline-variant px-3 py-2.5 text-body-md font-body text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none"
               />
+              <AudioRecorder onTranscript={(text) => setNote((n) => ({ ...n, note: n.note ? `${n.note.trimEnd()} ${text}` : text }))} />
               <div className="flex items-center justify-end gap-3">
                 <Button type="submit" disabled={savingNote}>
                   {savingNote ? "Saving..." : "Save note"}
@@ -699,7 +701,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
 
           <section aria-labelledby="history-heading" className="flex flex-col gap-4">
             <h2 id="history-heading" className="font-headline text-headline-sm text-light-on-surface">
-              Conversation history
+              Touchpoint history
             </h2>
             {logs == null ? (
               <EmptyNote icon="hourglass_empty">Loading conversation history...</EmptyNote>

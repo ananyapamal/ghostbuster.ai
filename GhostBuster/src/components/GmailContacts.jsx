@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react"
 import { api, BASE } from "../api"
-import { font } from "../theme"
-import { linkBtn, primaryBtn, secondaryBtn } from "../uiStyles"
-import { ContentCard } from "../layout"
+import { Button, Icon } from "../pages/ui"
 
 /** sessionStorage key App sets when returning from Google's consent screen for this feature. */
 export const GMAIL_CONTACTS_RETURN_KEY = "gb-gmail-contacts-return"
@@ -19,7 +17,8 @@ function localDateString() {
  */
 export default function GmailContacts({ onContactsChanged }) {
   const [enabled, setEnabled] = useState(false)
-  const [available, setAvailable] = useState(true) // false for demo accounts / no Google config
+  // Why Gmail can't be used here (demo account, Google not set up), shown instead of the controls.
+  const [unavailable, setUnavailable] = useState("")
   const [suggestions, setSuggestions] = useState([])
   const [busy, setBusy] = useState("") // "", "scan", "toggle", email
   const [result, setResult] = useState(null) // { added, suggested }
@@ -30,7 +29,7 @@ export default function GmailContacts({ onContactsChanged }) {
       const { suggestions: list } = await api.getGmailContactSuggestions()
       setSuggestions(list || [])
     } catch (e) {
-      if (e.status === 403) setAvailable(false)
+      if (e.status === 403) setUnavailable(e.message || "Gmail isn't available for this account.")
     }
   }
 
@@ -56,10 +55,18 @@ export default function GmailContacts({ onContactsChanged }) {
       try {
         const status = await api.getGoogleCalendarStatus()
         if (cancelled) return
-        if (!status?.configured) return setAvailable(false)
+        if (!status?.configured) {
+          return setUnavailable("Google sign-in isn't set up on this GhostBuster server, so Gmail can't be connected.")
+        }
         setEnabled(Boolean(status?.gmailScan?.importContacts))
-      } catch {
-        if (!cancelled) setAvailable(false)
+      } catch (e) {
+        if (!cancelled) {
+          setUnavailable(
+            e?.status === 403
+              ? e.message || "Gmail isn't available for this account."
+              : "Couldn't check your Google connection. Refresh the page and try again."
+          )
+        }
         return
       }
       await loadSuggestions()
@@ -146,59 +153,72 @@ export default function GmailContacts({ onContactsChanged }) {
     for (const s of suggestions) await add(s.email)
   }
 
-  if (!available) return null
-
-  return (
-    <ContentCard>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ fontFamily: font.h1, fontWeight: 700, color: "var(--gb-text-strong)" }}>
-            Add contacts from Gmail {enabled ? "· on" : ""}
-          </div>
-          <div style={{ fontSize: 13, color: "var(--gb-text-muted)", marginTop: 4, lineHeight: 1.5 }}>
-            Adds people you've emailed back and forth with about work or school in the last 90 days. Sender, subject
-            and Gmail's short preview are sent to Claude to tell them apart from personal mail. When a sender's name is
-            generic (like "Stripe Recruiting"), the signature at the end of their latest email is read to find their
-            name. Emails are never stored.
+  const shell = (children) => (
+    <section
+      aria-label="Add contacts from Gmail"
+      className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded bg-lavender-soft border border-lavender-border text-light-primary flex items-center justify-center shrink-0">
+            <Icon name="mail" size={18} />
+          </span>
+          <div className="flex flex-col min-w-0">
+            <h2 className="flex items-center gap-2 text-title-md font-title text-light-on-surface">
+              Add contacts from Gmail
+              {enabled && !unavailable && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-success text-label-sm font-label">On</span>
+              )}
+            </h2>
+            <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+              Adds people you've emailed back and forth with about work or school in the last 90 days. Sender, subject and
+              Gmail's short preview are sent to Claude to tell them apart from personal mail. When a sender's name is
+              generic (like "Stripe Recruiting"), the signature at the end of their latest email is read to find their
+              name. Emails are never stored.
+            </p>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          {enabled && (
-            <button type="button" onClick={scan} disabled={Boolean(busy)} {...secondaryBtn()}>
-              {busy === "scan" ? "Checking Gmail…" : "Scan now"}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={toggle}
-            disabled={Boolean(busy)}
-            {...(enabled ? secondaryBtn() : primaryBtn())}
-          >
-            {enabled ? "Turn off" : "Turn on"}
-          </button>
-        </div>
+        {!unavailable && (
+          <div className="flex items-center gap-2 shrink-0">
+            {enabled && (
+              <Button variant="secondary" size="sm" icon="sync" iconClassName="text-light-primary" onClick={scan} disabled={Boolean(busy)}>
+                {busy === "scan" ? "Checking Gmail…" : "Scan now"}
+              </Button>
+            )}
+            <Button variant={enabled ? "secondary" : "primary"} size="sm" onClick={toggle} disabled={Boolean(busy)}>
+              {enabled ? "Turn off" : busy === "toggle" ? "Connecting…" : "Turn on"}
+            </Button>
+          </div>
+        )}
       </div>
+      {children}
+    </section>
+  )
 
+  if (unavailable) {
+    return shell(
+      <div className="flex items-start gap-2 rounded bg-warning-container px-3 py-2.5 text-body-sm font-body text-warning">
+        <Icon name="info" size={18} />
+        <span>{unavailable}</span>
+      </div>
+    )
+  }
+
+  return shell(
+    <>
       {busy === "scan" && (
-        <p style={{ fontSize: 13, color: "var(--gb-text-muted)", margin: "10px 0 0" }}>
-          Reading your recent conversations. This can take a minute.
-        </p>
+        <p className="text-body-sm font-body text-light-on-surface-variant">Reading your recent conversations. This can take a minute.</p>
       )}
-      {error && <p style={{ color: "var(--gb-danger)", fontSize: 13, margin: "10px 0 0" }}>{error}</p>}
+      {error && <p className="text-body-sm font-body text-light-error">{error}</p>}
       {result && busy !== "scan" && (
-        <p style={{ fontSize: 13, color: "var(--gb-text)", margin: "10px 0 0" }}>
+        <p className="text-body-sm font-body text-light-on-surface">
           {result.undone != null
             ? `Removed ${result.undone} ${result.undone === 1 ? "person" : "people"} added from Gmail.`
             : `Added ${result.added} ${result.added === 1 ? "person" : "people"} from Gmail.`}
           {result.added > 0 && result.undone == null && (
             <>
               {" "}
-              <button
-                type="button"
-                onClick={undo}
-                disabled={Boolean(busy)}
-                {...linkBtn({ sm: true })}
-              >
+              <button type="button" onClick={undo} disabled={Boolean(busy)} className="text-light-primary font-label hover:underline">
                 Undo
               </button>
             </>
@@ -207,43 +227,41 @@ export default function GmailContacts({ onContactsChanged }) {
           {result.suggested > 0 && ` ${result.suggested} more to review below.`}
         </p>
       )}
+      {!enabled && !result && !error && (
+        <p className="text-body-sm font-body text-light-on-surface-variant">
+          Turn it on to connect Gmail. Google will ask you to allow read access the first time.
+        </p>
+      )}
 
       {suggestions.length > 0 && (
-        <div style={{ marginTop: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-            <div style={{ fontSize: 12, color: "var(--gb-text-faint)", flex: 1, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: font.mono }}>
-              Found in your Gmail
-            </div>
-            <button type="button" onClick={addAll} disabled={Boolean(busy)} {...secondaryBtn({ sm: true })}>
+        <div className="flex flex-col gap-2 pt-3 border-t border-light-outline-variant">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label-md font-label text-light-primary">Found in your Gmail</span>
+            <Button variant="tertiary" size="sm" onClick={addAll} disabled={Boolean(busy)}>
               Add all
-            </button>
+            </Button>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {suggestions.map((s) => (
-              <div
-                key={s.email}
-                style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", border: "1px solid var(--gb-border-subtle)", borderRadius: 10, padding: "8px 10px", background: "var(--gb-bg-panel)" }}
-              >
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  <div style={{ fontWeight: 600, color: "var(--gb-text-strong)", fontSize: 14 }}>
-                    {s.name || s.email}
-                    {(s.role || s.company) && (
-                      <span style={{ fontWeight: 400, color: "var(--gb-text-muted)" }}> · {[s.role, s.company].filter(Boolean).join(", ")}</span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--gb-text-muted)" }}>{s.reason || s.email}</div>
-                </div>
-                <button type="button" onClick={() => add(s.email)} disabled={Boolean(busy)} {...primaryBtn({ sm: true })}>
-                  Add
-                </button>
-                <button type="button" onClick={() => dismiss(s.email)} disabled={Boolean(busy)} {...secondaryBtn({ sm: true })}>
-                  Dismiss
-                </button>
+          {suggestions.map((s) => (
+            <div key={s.email} className="flex flex-wrap items-center gap-3 rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2.5">
+              <div className="flex-1 min-w-[200px]">
+                <p className="text-title-sm font-title text-light-on-surface">
+                  {s.name || s.email}
+                  {(s.role || s.company) && (
+                    <span className="font-body font-normal text-light-on-surface-variant"> · {[s.role, s.company].filter(Boolean).join(", ")}</span>
+                  )}
+                </p>
+                <p className="text-body-sm font-body text-light-on-surface-variant">{s.reason || s.email}</p>
               </div>
-            ))}
-          </div>
+              <Button variant="primary" size="sm" onClick={() => add(s.email)} disabled={Boolean(busy)}>
+                Add
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => dismiss(s.email)} disabled={Boolean(busy)}>
+                Dismiss
+              </Button>
+            </div>
+          ))}
         </div>
       )}
-    </ContentCard>
+    </>
   )
 }
