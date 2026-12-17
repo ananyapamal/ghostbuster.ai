@@ -31,8 +31,25 @@ const STAT_CARDS = [
   { key: "today", label: "Due today", icon: "today", iconClass: "text-warning" },
   { key: "overdue", label: "Overdue", icon: "error_outline", iconClass: "text-light-error", valueClass: "text-light-error" },
   { key: "upcoming", label: "Upcoming (14 days)", icon: "event", iconClass: "text-light-primary" },
-  { key: "completed", label: "Completed", icon: "task_alt", iconClass: "text-light-secondary" },
+  { key: "waiting", label: "Waiting for responses", icon: "hourglass_top", iconClass: "text-light-secondary" },
 ]
+
+// Gmail follow-up reminders ("Follow up on ...") mean you wrote last; treat them as waiting when unset.
+const isWaiting = (r) => (typeof r.waitingOn === "boolean" ? r.waitingOn : /^follow up on/i.test(String(r.reason || "")))
+
+const PRIORITY_BADGE = {
+  high: ["High priority", "bg-light-error-container/60 text-light-on-error-container"],
+  medium: ["Medium", "bg-light-surface-container-low text-light-on-surface-variant"],
+  low: ["Low", "bg-light-surface-container-low text-light-on-surface-variant"],
+}
+
+function promiseError(e) {
+  const m = e?.message || ""
+  if (e?.status === 503 || /ANTHROPIC_API_KEY/.test(m)) return "Finding promises needs AI, which is not set up on this server."
+  if (e?.status === 429) return "Claude is busy right now. Try again in a minute."
+  if (e?.status === 402) return "You have used all the AI requests available on this account."
+  return m || "Could not refresh promises."
+}
 
 const FILTERS = [
   ["active", "All active"],
@@ -64,6 +81,10 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
   const [editDate, setEditDate] = useState("")
   const [busyId, setBusyId] = useState(null)
   const [dismissRev, setDismissRev] = useState(0)
+  const [editPriority, setEditPriority] = useState("")
+  const [promises, setPromises] = useState([])
+  const [promisesBusy, setPromisesBusy] = useState(false)
+  const [promisesError, setPromisesError] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -75,6 +96,7 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
         api.getOutreachLogs(),
         api.getProfile(),
       ])
+      api.getPromises().then((x) => !cancelled && setPromises(x?.promises || []), () => {})
       if (cancelled) return
       if (c.status === "fulfilled") setContacts(c.value?.contacts || [])
       if (r.status === "fulfilled") setReminders(r.value?.reminders || [])
@@ -119,9 +141,10 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
   }, [contacts])
 
   const counts = useMemo(() => {
-    const out = { today: 0, overdue: 0, upcoming: 0, completed: 0 }
+    const out = { today: 0, overdue: 0, upcoming: 0, completed: 0, waiting: 0 }
     for (const r of reminders) {
       const s = statusOf(r)
+      if (s !== "completed" && isWaiting(r)) out.waiting += 1
       if (s === "upcoming") {
         const d = daysUntilDue(r)
         if (d == null || d <= 14) out.upcoming += 1
@@ -196,7 +219,31 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
 
   async function saveDate(r) {
     if (!editDate) return
-    if (await run(r.id, () => api.patchReminder(r.id, { dueDate: editDate }), "Due date updated.")) setEditingId(null)
+    if (await run(r.id, () => api.patchReminder(r.id, { dueDate: editDate, priority: editPriority }), "Reminder updated."))
+      setEditingId(null)
+  }
+
+  async function refreshPromises() {
+    setPromisesError(null)
+    setPromisesBusy(true)
+    try {
+      const out = await api.refreshPromises()
+      setPromises(out?.promises || [])
+    } catch (e) {
+      setPromisesError(promiseError(e))
+    } finally {
+      setPromisesBusy(false)
+    }
+  }
+
+  async function togglePromise(p) {
+    setPromises((list) => list.map((x) => (x.id === p.id ? { ...x, done: !p.done } : x)))
+    try {
+      await api.updatePromise(p.id, { done: !p.done })
+    } catch (e) {
+      setPromises((list) => list.map((x) => (x.id === p.id ? { ...x, done: p.done } : x)))
+      setPromisesError(e.message || "Could not update that promise.")
+    }
   }
 
   return (
@@ -323,7 +370,7 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        <div className={cx("flex flex-col gap-6", suggestions.length > 0 ? "xl:col-span-8" : "xl:col-span-12")}>
+        <div className="flex flex-col gap-6 xl:col-span-8">
           <section aria-labelledby="tasks-table-heading" className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <h2 id="tasks-table-heading" className="font-headline text-headline-sm text-light-on-surface">
@@ -402,6 +449,11 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                                 <span className="text-label-sm font-label">Completed</span>
                               </span>
                             )}
+                            {PRIORITY_BADGE[r.priority] && (
+                              <span className={cx("inline-flex items-center px-2 py-0.5 rounded", PRIORITY_BADGE[r.priority][1])}>
+                                <span className="text-label-sm font-label">{PRIORITY_BADGE[r.priority][0]}</span>
+                              </span>
+                            )}
                           </div>
                           <p className="text-body-md font-body text-light-on-surface text-pretty">
                             {noDash(r.customReason || r.reason)}
@@ -415,6 +467,17 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                                 value={editDate}
                                 onChange={(e) => setEditDate(e.target.value)}
                               />
+                              <select
+                                aria-label="Priority"
+                                className={cx(SELECT_CLASS, "!w-auto !py-1.5")}
+                                value={editPriority}
+                                onChange={(e) => setEditPriority(e.target.value)}
+                              >
+                                <option value="">No priority</option>
+                                <option value="high">High priority</option>
+                                <option value="medium">Medium</option>
+                                <option value="low">Low</option>
+                              </select>
                               <Button size="sm" onClick={() => saveDate(r)} disabled={busy}>
                                 Save
                               </Button>
@@ -434,10 +497,11 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                           <button
                             type="button"
                             className={ROW_ICON_BTN}
-                            aria-label="Reschedule"
-                            title="Reschedule"
+                            aria-label="Edit date and priority"
+                            title="Edit date and priority"
                             onClick={() => {
                               setEditingId(r.id)
+                              setEditPriority(r.priority || "")
                               setEditDate(String(r.dueDate || "").slice(0, 10))
                             }}
                           >
@@ -476,8 +540,8 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
           </section>
         </div>
 
-        {!loading && suggestions.length > 0 && (
-          <div className="xl:col-span-4 flex flex-col gap-6">
+        <div className="xl:col-span-4 flex flex-col gap-6">
+          {!loading && suggestions.length > 0 && (
             <section
               aria-labelledby="smart-suggestions-heading"
               className="rounded-lg bg-light-surface-container-lowest border border-lavender-border p-5 shadow-sm flex flex-col gap-3.5"
@@ -525,9 +589,105 @@ export default function FollowUpsPage({ openContact, onDataChanged }) {
                 )
               })}
             </section>
-          </div>
-        )}
+          )}
+          <PromisesPanel
+            promises={promises}
+            busy={promisesBusy}
+            error={promisesError}
+            onRefresh={refreshPromises}
+            onToggle={togglePromise}
+            openContact={openContact}
+          />
+        </div>
       </div>
     </>
+  )
+}
+
+function PromiseRow({ p, onToggle, openContact }) {
+  const when = p.createdAt ? new Date(p.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""
+  return (
+    <div className="rounded bg-light-surface-container-lowest border border-light-outline-variant p-3.5 flex items-start gap-3">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={Boolean(p.done)}
+        aria-label={p.text}
+        onClick={() => onToggle(p)}
+        className={cx(
+          "mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full border flex items-center justify-center transition-colors duration-state-change",
+          p.done ? "bg-light-primary border-light-primary text-light-on-primary" : "border-light-outline hover:bg-lavender-soft"
+        )}
+      >
+        {p.done && <Icon name="check" size={13} />}
+      </button>
+      <div className="flex flex-col gap-0.5 min-w-0">
+        <span className={cx("text-body-sm font-body text-pretty", p.done ? "line-through text-light-on-surface-variant" : "text-light-on-surface")}>
+          {noDash(p.text)}
+        </span>
+        <span className="text-label-sm font-label text-light-on-surface-variant">
+          {p.direction === "made" ? "To " : "From "}
+          {p.contactId != null && openContact ? (
+            <button type="button" className="hover:text-light-primary hover:underline" onClick={() => openContact(p.contactId)}>
+              {p.contactName || "Contact"}
+            </button>
+          ) : (
+            p.contactName || "Contact"
+          )}
+          {when && ` \u2022 ${when}`}
+          {p.dueHint && ` \u2022 ${noDash(p.dueHint)}`}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function PromisesPanel({ promises, busy, error, onRefresh, onToggle, openContact }) {
+  const sorted = [...promises].sort((a, b) => Number(a.done) - Number(b.done))
+  const made = sorted.filter((p) => p.direction === "made")
+  const received = sorted.filter((p) => p.direction === "received")
+  const group = (label, list, empty) => (
+    <div className="flex flex-col gap-2.5">
+      <span className="text-label-sm font-label text-light-primary">{label}</span>
+      {list.length ? (
+        list.map((p) => <PromiseRow key={p.id} p={p} onToggle={onToggle} openContact={openContact} />)
+      ) : (
+        <span className="text-body-sm font-body text-light-on-surface-variant">{empty}</span>
+      )}
+    </div>
+  )
+  return (
+    <section aria-labelledby="promises-heading" className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon name="handshake" size={20} className="text-light-primary" />
+          <h2 id="promises-heading" className="font-headline text-headline-sm text-light-on-surface">
+            Promises made &amp; received
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={busy}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-light-primary hover:bg-lavender-soft transition-colors duration-state-change disabled:opacity-60 shrink-0"
+        >
+          <Icon name={busy ? "progress_activity" : "refresh"} size={16} className={busy ? "animate-spin" : ""} />
+          <span className="text-label-sm font-label">{busy ? "Reading notes..." : "Refresh"}</span>
+        </button>
+      </header>
+      {error && <p className="text-body-sm font-body text-light-error">{error}</p>}
+      {promises.length === 0 ? (
+        <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+          No promises yet. Refresh to find commitments in your conversation notes, like a resume you said you would send or an intro someone offered.
+        </p>
+      ) : (
+        <>
+          {group("Promises you made", made, "Nothing you owe right now.")}
+          <div className="pt-2 border-t border-lavender-border">
+            {group("Promises received", received, "No offers recorded yet.")}
+          </div>
+        </>
+      )}
+    </section>
   )
 }

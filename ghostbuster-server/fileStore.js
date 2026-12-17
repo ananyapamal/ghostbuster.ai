@@ -1,3 +1,4 @@
+const { profileFields, profileFieldUpdates } = require("./contactFields")
 const { read, write } = require("./store")
 const { suggestResumeBucket } = require("./resumeBucketMatch")
 const { sanitizeAutofill, fillStatus, fillQuestions } = require("./autofill")
@@ -73,6 +74,7 @@ exports.createContact = async (_userId, body) => {
     lastContacted: lastContacted ?? "",
     linkedin: linkedin ?? "",
     website: website ?? "",
+    ...profileFields(body),
     resumeBucketId,
     pinned: Boolean(body.pinned),
   }
@@ -98,6 +100,7 @@ exports.updateContact = async (_userId, id, body) => {
     lastContacted: body.lastContacted !== undefined ? body.lastContacted : prev.lastContacted,
     linkedin: body.linkedin !== undefined ? body.linkedin : (prev.linkedin ?? ""),
     website: body.website !== undefined ? body.website : (prev.website ?? ""),
+    ...profileFieldUpdates(body),
     resumeBucketId,
     pinned: body.pinned !== undefined ? Boolean(body.pinned) : Boolean(prev.pinned),
   }
@@ -117,13 +120,15 @@ exports.deleteContact = async (_userId, id) => {
   return true
 }
 
+const normPriority = (p) => (["high", "medium", "low"].includes(p) ? p : "")
+
 exports.getReminders = async () => {
   const { reminders } = read()
   return { reminders }
 }
 
 exports.createReminder = async (_userId, body) => {
-  const { contactName, reason, dueDate, done, customReason, gmailThreadId, gmailKey } = body || {}
+  const { contactName, reason, dueDate, done, customReason, gmailThreadId, gmailKey, priority, waitingOn } = body || {}
   const data = read()
   const reminder = {
     id: Date.now(),
@@ -133,6 +138,8 @@ exports.createReminder = async (_userId, body) => {
     done: Boolean(done),
     customReason: customReason ?? "",
     googleEventId: "",
+    priority: normPriority(priority),
+    waitingOn: Boolean(waitingOn),
     ...(gmailKey ? { gmailThreadId: String(gmailThreadId || ""), gmailKey: String(gmailKey) } : {}),
   }
   data.reminders.push(reminder)
@@ -152,6 +159,8 @@ exports.patchReminder = async (_userId, id, body) => {
     dueDate: body.dueDate !== undefined ? body.dueDate : prev.dueDate,
     done: body.done !== undefined ? Boolean(body.done) : prev.done,
     customReason: body.customReason !== undefined ? body.customReason : prev.customReason,
+    priority: body.priority !== undefined ? normPriority(body.priority) : prev.priority ?? "",
+    waitingOn: body.waitingOn !== undefined ? Boolean(body.waitingOn) : prev.waitingOn,
   }
   write(data)
   return { reminder: data.reminders[idx] }

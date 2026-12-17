@@ -10,7 +10,21 @@ function isoDay(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-const EMPTY = { name: "", email: "", phone: "", role: "", company: "", linkedin: "", notes: "" }
+const EMPTY = { name: "", email: "", phone: "", role: "", company: "", linkedin: "", notes: "", industry: "", relationshipType: "", location: "", interests: "", tags: "" }
+
+export const INDUSTRIES = [
+  "Technology", "Software", "Finance", "Fintech", "Consulting", "Healthcare", "Biotech", "Education", "Government",
+  "Nonprofit", "Media", "Marketing", "Retail", "Manufacturing", "Energy", "Real estate", "Law", "Research", "Venture capital", "Other",
+]
+export const RELATIONSHIP_TYPES = ["Inner circle", "Mentor", "Peer", "Recruiter", "Alumni", "Advisor", "Investor", "Other"]
+const splitList = (s) => {
+  const seen = new Set()
+  return String(s || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
+    .slice(0, 12)
+}
 const EMPTY_TOUCH = { enabled: false, channel: "Coffee chat", contactedAt: isoDay(), note: "" }
 
 const FIELDS = [
@@ -69,6 +83,8 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
       }
       const payload = { ...form, name }
       for (const k of Object.keys(payload)) payload[k] = String(payload[k]).trim()
+      payload.interests = splitList(form.interests)
+      payload.tags = splitList(form.tags)
       if (touch.enabled && touch.contactedAt) payload.lastContacted = touch.contactedAt
       const res = await api.createContact(payload)
       const id = res?.contact?.id
@@ -165,6 +181,41 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
                 <span className="text-label-md font-label text-light-on-surface">Notes</span>
                 <textarea rows={3} value={form.notes} onChange={set("notes")} placeholder="How you know them, what they work on, anything to remember..." className={INPUT_CLASS} />
               </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-label-md font-label text-light-on-surface">Industry</span>
+                <select value={form.industry} onChange={set("industry")} className={INPUT_CLASS}>
+                  <option value="">Select industry</option>
+                  {INDUSTRIES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-label-md font-label text-light-on-surface">Relationship category</span>
+                <select value={form.relationshipType} onChange={set("relationshipType")} className={INPUT_CLASS}>
+                  <option value="">Select category</option>
+                  {RELATIONSHIP_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="sm:col-span-2 flex flex-col gap-1.5">
+                <span className="text-label-md font-label text-light-on-surface">Location</span>
+                <input type="text" value={form.location} onChange={set("location")} placeholder="e.g., San Francisco, CA" className={INPUT_CLASS} />
+              </label>
+              <label className="sm:col-span-2 flex flex-col gap-1.5">
+                <span className="text-label-md font-label text-light-on-surface">Interests</span>
+                <input type="text" value={form.interests} onChange={set("interests")} placeholder="e.g., Trail running, brutalist architecture" className={INPUT_CLASS} />
+              </label>
+              <label className="sm:col-span-2 flex flex-col gap-1.5">
+                <span className="text-label-md font-label text-light-on-surface">Tags</span>
+                <input type="text" value={form.tags} onChange={set("tags")} placeholder="e.g., AI tooling, Design systems, Seed stage" className={INPUT_CLASS} />
+                <span className="text-body-sm font-body text-light-on-surface-variant">Separate interests and tags with commas.</span>
+              </label>
             </div>
           </section>
 
@@ -226,16 +277,39 @@ export default function AddContactPage({ setPage, openContact, onDataChanged }) 
             </header>
             <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">Check what will be saved before you add this contact.</p>
             <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 shadow-sm flex flex-col gap-3">
-              <div className="flex flex-col min-w-0">
-                <span className="text-title-md font-title text-light-on-surface truncate">{form.name.trim() || "New contact"}</span>
-                <span className="text-body-sm font-body text-light-on-surface-variant truncate">{roleLine || "Role & company will appear here"}</span>
-                {form.email.trim() && <span className="font-mono text-mono-sm text-light-primary truncate">{form.email.trim()}</span>}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-col min-w-0">
+                  <span className="text-title-md font-title text-light-on-surface truncate">{form.name.trim() || "New contact"}</span>
+                  <span className="text-body-sm font-body text-light-on-surface-variant truncate">{roleLine || "Role & company will appear here"}</span>
+                  {form.email.trim() && <span className="font-mono text-mono-sm text-light-primary truncate">{form.email.trim()}</span>}
+                </div>
+                {form.relationshipType && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-lavender-soft border border-lavender-border text-light-on-secondary-container shrink-0">
+                    <span className="text-label-sm font-label">{form.relationshipType}</span>
+                  </span>
+                )}
               </div>
               <div className="pt-3 border-t border-light-outline-variant flex flex-col gap-2.5">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-label-sm font-label text-light-primary">Notes</span>
                   <p className="text-body-sm font-body text-light-on-surface-variant text-pretty break-words">{excerpt || "Add notes to see them here."}</p>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-label-sm font-label text-light-primary">Personal interests</span>
+                    <span className="text-body-sm font-body text-light-on-surface-variant break-words">{splitList(form.interests).join(", ") || "None added"}</span>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-label-sm font-label text-light-primary">Tags</span>
+                    <span className="text-body-sm font-body text-light-on-surface-variant break-words">{splitList(form.tags).join(", ") || "None added"}</span>
+                  </div>
+                </div>
+                {(form.industry || form.location.trim()) && (
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-label-sm font-label text-light-primary">Industry and location</span>
+                    <span className="text-body-sm font-body text-light-on-surface-variant">{[form.industry, form.location.trim()].filter(Boolean).join(" · ")}</span>
+                  </div>
+                )}
                 <div className="flex flex-col gap-0.5">
                   <span className="text-label-sm font-label text-light-primary">First touchpoint</span>
                   <span className="text-body-sm font-body text-light-on-surface-variant">

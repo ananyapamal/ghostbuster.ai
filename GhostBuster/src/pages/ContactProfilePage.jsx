@@ -1,6 +1,24 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
-import { cx, Icon, Button, Avatar, Badge, Field, INPUT_CLASS, EmptyNote, parseDay, daysSince, formatDate, healthOf } from "./ui"
+import { cx, Icon, Button, Avatar, Badge, Field, INPUT_CLASS, EmptyNote, LavenderPanel, parseDay, daysSince, formatDate, healthOf } from "./ui"
+import ContactAvatar from "./ContactAvatar"
+import { INDUSTRIES, RELATIONSHIP_TYPES } from "./AddContactPage"
+
+const splitList = (s) => {
+  const seen = new Set()
+  return String(s || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
+    .slice(0, 12)
+}
+
+function memoryErrorMessage(err) {
+  if (err?.status === 503) return "AI relationship memory isn't available on this server right now."
+  if (err?.status === 402) return "AI credits are used up for now. Try again later."
+  if (err?.status === 429) return err.message || "Too many AI requests. Wait a moment and try again."
+  return err?.message || "Could not generate the relationship memory."
+}
 
 const TOUCHPOINT_TYPES = ["Email", "Coffee chat", "Call", "Meeting", "LinkedIn message", "Event", "Other"]
 const CHANNEL_ICONS = {
@@ -41,6 +59,9 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [note, setNote] = useState({ channel: "Coffee chat", contactedAt: isoDay(), note: "" })
   const [savingNote, setSavingNote] = useState(false)
+  const [memoryBusy, setMemoryBusy] = useState(false)
+  const [memoryError, setMemoryError] = useState("")
+  const [newInterest, setNewInterest] = useState("")
 
   async function load() {
     try {
@@ -62,6 +83,8 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     setEditing(false)
     setConfirmDelete(false)
     setNotice("")
+    setMemoryError("")
+    setNewInterest("")
     if (contactId != null) load()
     else setContact(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,6 +163,11 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
       role: contact.role || "",
       linkedin: contact.linkedin || "",
       notes: contact.notes || "",
+      industry: contact.industry || "",
+      relationshipType: contact.relationshipType || "",
+      location: contact.location || "",
+      interests: (contact.interests || []).join(", "),
+      tags: (contact.tags || []).join(", "),
     })
     setEditing(true)
     setNotice("")
@@ -151,7 +179,13 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     setSaving(true)
     setError("")
     try {
-      await api.updateContact(contact.id, { ...form, name: form.name.trim() })
+      await api.updateContact(contact.id, {
+        ...form,
+        name: form.name.trim(),
+        location: (form.location || "").trim(),
+        interests: splitList(form.interests),
+        tags: splitList(form.tags),
+      })
       setEditing(false)
       setNotice("Contact updated.")
       await load()
@@ -222,7 +256,50 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
     }
   }
 
+  async function generateMemory() {
+    if (memoryBusy) return
+    setMemoryBusy(true)
+    setMemoryError("")
+    try {
+      const out = await api.generateContactMemory(contact.id)
+      setContact((c) => (c ? { ...c, memory: out.memory, interests: out.interests || c.interests } : c))
+      onDataChanged?.()
+    } catch (err) {
+      setMemoryError(memoryErrorMessage(err))
+    } finally {
+      setMemoryBusy(false)
+    }
+  }
+
+  async function saveInterests(next) {
+    setError("")
+    const prev = contact.interests || []
+    setContact((c) => ({ ...c, interests: next }))
+    try {
+      const out = await api.updateContact(contact.id, { interests: next })
+      if (out?.contact) setContact((c) => ({ ...c, interests: out.contact.interests || next }))
+      onDataChanged?.()
+    } catch (err) {
+      setContact((c) => ({ ...c, interests: prev }))
+      setError(err.message || "Could not update interests.")
+    }
+  }
+
+  function addInterest(e) {
+    e.preventDefault()
+    const add = splitList(newInterest)
+    if (!add.length) return
+    const cur = contact.interests || []
+    const next = splitList([...cur, ...add].join(","))
+    setNewInterest("")
+    saveInterests(next)
+  }
+
   const roleLine = [contact.role, contact.company].filter(Boolean).join(" at ")
+  const interests = contact.interests || []
+  const tags = contact.tags || []
+  const memory = contact.memory
+  const hasMemory = memory && (memory.currentFocus || memory.bestWayToConnect || memory.sharedNetwork)
 
   return (
     <>
@@ -230,7 +307,7 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
 
       <section aria-labelledby="contact-name-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
-          <Avatar name={contact.name} size={56} />
+          <ContactAvatar contact={contact} size={56} />
           <div className="flex flex-col gap-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 id="contact-name-heading" className="font-headline text-headline-lg text-light-on-surface break-words">
@@ -239,8 +316,16 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
               <Badge tone={health.tone}>{health.label}</Badge>
               {contact.source === "gmail" && <Badge tone="lavender">From Gmail</Badge>}
               {contact.pinned && <Badge tone="neutral">Pinned</Badge>}
+              {contact.relationshipType && <Badge tone="lavender">{contact.relationshipType}</Badge>}
+              {tags.slice(0, 3).map((t) => (
+                <Badge key={t} tone="neutral">
+                  {t}
+                </Badge>
+              ))}
             </div>
-            {roleLine && <p className="text-body-lg font-body text-light-on-surface-variant">{roleLine}</p>}
+            {(roleLine || contact.location) && (
+              <p className="text-body-lg font-body text-light-on-surface-variant">{[roleLine, contact.location].filter(Boolean).join(" · ")}</p>
+            )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-0.5">
               {contact.email && (
                 <a href={`mailto:${contact.email}`} className="inline-flex items-center gap-1.5 text-light-primary hover:underline min-w-0">
@@ -329,6 +414,35 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
                 />
               </Field>
             ))}
+            <Field label="Industry" htmlFor="edit-industry">
+              <select id="edit-industry" value={form.industry} onChange={(e) => setForm((f) => ({ ...f, industry: e.target.value }))} className={INPUT_CLASS}>
+                <option value="">Select industry</option>
+                {[...new Set([...INDUSTRIES, form.industry].filter(Boolean))].map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Relationship category" htmlFor="edit-rel">
+              <select id="edit-rel" value={form.relationshipType} onChange={(e) => setForm((f) => ({ ...f, relationshipType: e.target.value }))} className={INPUT_CLASS}>
+                <option value="">Select category</option>
+                {RELATIONSHIP_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Location" htmlFor="edit-location" className="sm:col-span-2">
+              <input id="edit-location" type="text" value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} placeholder="e.g., San Francisco, CA" className={INPUT_CLASS} />
+            </Field>
+            <Field label="Interests (comma separated)" htmlFor="edit-interests" className="sm:col-span-2">
+              <input id="edit-interests" type="text" value={form.interests} onChange={(e) => setForm((f) => ({ ...f, interests: e.target.value }))} className={INPUT_CLASS} />
+            </Field>
+            <Field label="Tags (comma separated)" htmlFor="edit-tags" className="sm:col-span-2">
+              <input id="edit-tags" type="text" value={form.tags} onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))} className={INPUT_CLASS} />
+            </Field>
             <Field label="Notes" htmlFor="edit-notes" className="sm:col-span-2">
               <textarea id="edit-notes" rows={4} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className={INPUT_CLASS} />
             </Field>
@@ -409,6 +523,20 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
             ) : (
               <p className="text-body-sm font-body text-light-on-surface-variant">No notes yet. Use Edit to add background.</p>
             )}
+            {(tags.length > 0 || contact.industry) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {contact.industry && (
+                  <span className="px-2.5 py-0.5 rounded bg-light-surface-container-low text-light-on-surface">
+                    <span className="text-label-sm font-label">{contact.industry}</span>
+                  </span>
+                )}
+                {tags.map((t) => (
+                  <span key={t} className="px-2.5 py-0.5 rounded bg-light-surface-container-low text-light-on-surface-variant">
+                    <span className="text-label-sm font-label">{t}</span>
+                  </span>
+                ))}
+              </div>
+            )}
             {(contact.linkedin || contact.website) && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 {contact.linkedin && (
@@ -426,9 +554,105 @@ export default function ContactProfilePage({ contactId, setPage, openCompose, on
               </div>
             )}
           </section>
+
+          <section aria-labelledby="interests-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-3">
+            <header className="flex items-center justify-between gap-2">
+              <h2 id="interests-heading" className="text-title-md font-title text-light-on-surface">
+                Personal interests
+              </h2>
+              <Icon name="interests" size={18} className="text-light-on-surface-variant" />
+            </header>
+            {interests.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {interests.map((t) => (
+                  <span key={t} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-lavender-soft border border-lavender-border text-light-on-secondary-container">
+                    <span className="text-label-sm font-label">{t}</span>
+                    <button
+                      type="button"
+                      onClick={() => saveInterests(interests.filter((x) => x !== t))}
+                      aria-label={`Remove ${t}`}
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-full hover:bg-light-surface-container-lowest"
+                    >
+                      <Icon name="close" size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-body-sm font-body text-light-on-surface-variant">No interests saved yet. Add what they enjoy to make catching up easier.</p>
+            )}
+            <form onSubmit={addInterest} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newInterest}
+                onChange={(e) => setNewInterest(e.target.value)}
+                aria-label="Add interest"
+                placeholder="Add an interest"
+                className={SMALL_INPUT}
+              />
+              <Button type="submit" size="sm" variant="secondary" icon="add" disabled={!newInterest.trim() || interests.length >= 12}>
+                Add
+              </Button>
+            </form>
+          </section>
         </div>
 
         <div className="xl:col-span-8 flex flex-col gap-6">
+          <LavenderPanel aria-labelledby="ai-memory-heading" className="p-5 flex flex-col gap-3.5">
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Icon name="auto_awesome" size={20} className="text-light-primary" />
+                <h2 id="ai-memory-heading" className="font-headline text-headline-sm text-light-on-surface">
+                  AI relationship memory
+                </h2>
+              </div>
+              <div className="flex items-center gap-3">
+                {memory?.synthesizedAt && (
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                    Synthesized {new Date(memory.synthesizedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </span>
+                )}
+                {memory && (
+                  <Button size="sm" variant="secondary" icon={memoryBusy ? undefined : "refresh"} iconClassName="text-light-primary" onClick={generateMemory} disabled={memoryBusy}>
+                    {memoryBusy ? <Spinner label="Refreshing..." /> : "Refresh"}
+                  </Button>
+                )}
+              </div>
+            </header>
+            {memoryError && <p role="alert" className="text-body-sm font-body text-light-error">{memoryError}</p>}
+            {memory ? (
+              hasMemory ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {[
+                    ["Current focus", memory.currentFocus],
+                    ["Best way to connect", memory.bestWayToConnect],
+                    ["Shared network", memory.sharedNetwork],
+                  ].map(([label, text]) => (
+                    <div key={label} className="rounded bg-light-surface-container-lowest border border-light-outline-variant p-3.5 flex flex-col gap-1">
+                      <span className="text-label-sm font-label text-light-primary">{label}</span>
+                      <p className={cx("text-body-sm font-body text-pretty", text ? "text-light-on-surface" : "text-light-on-surface-variant")}>
+                        {text || "Not enough information yet."}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                  There isn't enough saved about {contact.name} yet. Add notes or log a conversation, then refresh.
+                </p>
+              )
+            ) : (
+              <div className="rounded bg-light-surface-container-lowest border border-light-outline-variant p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-body-sm font-body text-light-on-surface-variant text-pretty">
+                  Summarize your notes, conversations, and shared connections with {contact.name} into a quick memory you can scan before reaching out.
+                </p>
+                <Button size="sm" icon={memoryBusy ? undefined : "auto_awesome"} onClick={generateMemory} disabled={memoryBusy} className="shrink-0">
+                  {memoryBusy ? <Spinner label="Generating..." /> : "Generate"}
+                </Button>
+              </div>
+            )}
+          </LavenderPanel>
+
           <section aria-labelledby="composer-heading" className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-5 shadow-sm flex flex-col gap-4">
             <h2 id="composer-heading" className="text-title-lg font-title text-light-on-surface">
               Add interaction
@@ -529,6 +753,15 @@ function BackLink({ onClick }) {
         <span className="text-label-lg font-label">Back to My Network</span>
       </button>
     </nav>
+  )
+}
+
+function Spinner({ label }) {
+  return (
+    <span className="inline-flex items-center gap-2" role="status">
+      <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
+      {label}
+    </span>
   )
 }
 

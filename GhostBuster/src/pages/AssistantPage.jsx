@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../api"
 import { Avatar, Button, Icon, PageHeader, cx } from "./ui"
+import { SuggestedIntroductionsCard } from "./OpportunityRadarPage"
 
 const PROMPTS = [
   "Who should I reconnect with this week?",
@@ -108,7 +109,7 @@ function Answer({ text, sources, onSource }) {
   )
 }
 
-export default function AssistantPage({ setPage, openContact, openCompose, user }) {
+export default function AssistantPage({ setPage, openContact, openCompose, user, onDataChanged }) {
   const [contacts, setContacts] = useState(null) // null while loading
   const [contactsError, setContactsError] = useState(false)
   const [messages, setMessages] = useState([]) // { role, content, sources? }
@@ -374,6 +375,8 @@ export default function AssistantPage({ setPage, openContact, openCompose, user 
               </div>
             )}
           </section>
+
+          <SuggestedIntroductionsCard openCompose={openCompose} onDataChanged={onDataChanged} />
 
           <section
             aria-labelledby="draft-heading"

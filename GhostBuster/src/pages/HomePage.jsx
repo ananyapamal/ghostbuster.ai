@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react"
 import { api } from "../api"
 import { getReminderDueStatus, daysOverdue, sortRemindersForDisplay } from "../reminderUtils"
 import { cx, Icon, Avatar, EmptyNote, formatToday, greeting, healthOf, parseDay } from "./ui"
+import { RadarHomeCard, isActiveSignal, useRadarSignals } from "./OpportunityRadarPage"
 
 const DAY = 86400000
 const noDash = (s) => String(s || "").replace(/\s*—\s*/g, ". ")
@@ -40,7 +41,9 @@ function Skeleton({ className = "" }) {
   )
 }
 
-export default function HomePage({ setPage, openContact, openCompose, user }) {
+export default function HomePage({ setPage, openContact, openCompose, user, onDataChanged }) {
+  const radar = useRadarSignals({ openCompose, onDataChanged })
+  const radarSignals = radar.data.signals.filter(isActiveSignal)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [contacts, setContacts] = useState([])
@@ -417,8 +420,11 @@ export default function HomePage({ setPage, openContact, openCompose, user }) {
           </section>
         </div>
 
-        {!loading && cooling.length > 0 && (
+        {!loading && (radarSignals.length > 0 || cooling.length > 0) && (
           <div className="xl:col-span-4 flex flex-col gap-8">
+            {radarSignals.length > 0 ? (
+              <RadarHomeCard signals={radarSignals} busyId={radar.busyId} onAct={radar.act} setPage={setPage} />
+            ) : (
             <section
               aria-labelledby="attention-heading"
               className="rounded-lg bg-lavender-soft/60 border border-lavender-border p-5 flex flex-col gap-4"
@@ -474,6 +480,7 @@ export default function HomePage({ setPage, openContact, openCompose, user }) {
                 ))}
               </div>
             </section>
+            )}
           </div>
         )}
       </div>
