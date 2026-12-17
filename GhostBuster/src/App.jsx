@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import Dashboard from "./components/Dashboard"
 import ContactHub from "./components/ContactHub"
 import Reminders from "./components/Reminders"
@@ -70,6 +70,45 @@ export default function App() {
   const [counts, setCounts] = useState({ contacts: 0, followUps: 0 })
   const [dataVersion, setDataVersion] = useState(0)
   const refreshCounts = () => setDataVersion((v) => v + 1)
+
+  // —— Back navigation: every page change is a browser history entry, so the top-bar back arrow,
+  // the browser Back button, and trackpad swipes all return to the previous page. ——
+  const [canGoBack, setCanGoBack] = useState(false)
+  const fromPopRef = useRef(false)
+  const navRef = useRef({ page: "dashboard", contactId: null })
+  navRef.current = { page, contactId }
+
+  useEffect(() => {
+    if (!authUser) return
+    if (fromPopRef.current) {
+      fromPopRef.current = false
+      return
+    }
+    const cur = window.history.state
+    if (cur?.gb && cur.page === page && (cur.contactId ?? null) === (contactId ?? null)) return
+    const first = !cur?.gb
+    const idx = first ? 0 : (cur.idx || 0) + 1
+    const entry = { gb: true, page, contactId: contactId ?? null, idx }
+    if (first) window.history.replaceState(entry, "")
+    else window.history.pushState(entry, "")
+    setCanGoBack(idx > 0)
+  }, [page, contactId, authUser])
+
+  useEffect(() => {
+    function onPop(e) {
+      const st = e.state
+      if (!st?.gb) return
+      const now = navRef.current
+      if (st.page !== now.page || (st.contactId ?? null) !== (now.contactId ?? null)) fromPopRef.current = true
+      setContactId(st.contactId ?? null)
+      setPageState(st.page)
+      setCanGoBack((st.idx || 0) > 0)
+      setComposeOpen(false)
+      window.scrollTo({ top: 0 })
+    }
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [])
 
   function openContact(id) {
     setContactId(id)
@@ -329,6 +368,8 @@ export default function App() {
         counts={counts}
         hasUnread={counts.followUps > 0}
         onQuickAdd={() => setPage("addContact")}
+        canGoBack={canGoBack}
+        onBack={() => window.history.back()}
         onSearch={(q) => {
           setSearchQuery(q)
           setPage("contacts")

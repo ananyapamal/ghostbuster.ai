@@ -27,6 +27,8 @@ export default function AppShell({
   hasUnread = false,
   onQuickAdd,
   onSearch,
+  canGoBack = false,
+  onBack,
   children,
 }) {
   const [navOpen, setNavOpen] = useState(false)
@@ -172,6 +174,17 @@ export default function AppShell({
             >
               <Icon name="menu" size={20} />
             </button>
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to previous page"
+                title="Back"
+                className="inline-flex items-center justify-center w-9 h-9 shrink-0 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-lavender-soft hover:text-light-primary hover:border-lavender-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+              >
+                <Icon name="arrow_back" size={20} />
+              </button>
+            )}
             <form
               role="search"
               className="relative flex items-center w-full max-w-md"
